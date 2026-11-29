@@ -114,6 +114,10 @@ import {
 } from "../_shared/grupo-pendencias.ts";
 import { textoAlertaReclamacao } from "../_shared/reclamacao.ts";
 import { decidirGrupo, ehEventoGrupoZapi, extrairMensagemGrupo, type GrupoLido } from "../_shared/grupo-leitura.ts";
+import {
+  CHAVE_PRINT_LEAD_LIGADO, ETAPA_PRINT_LEAD, FERRAMENTA_PRINT, filaComItem, type LeituraPrint, leadDoPrint, nomeDoCard, SISTEMA_PRINT,
+  textoRecadoPrint,
+} from "../_shared/grupo-print-lead.ts";
 
 type Provedor = "meta" | "zapi";
 
@@ -1944,7 +1948,219 @@ async function registrarGrupoLeitura(URL_SB: string, SR: string, bruto: any, LOG
     const espera = (globalThis as any).EdgeRuntime?.waitUntil;
     if (typeof espera === "function") espera.call((globalThis as any).EdgeRuntime, trabalho);
   }
+
+  // Print de conversa de lead que caiu no numero antigo (29/11/2026).
+  if (id && !m.deMim && m.tipo === "imagem" && m.midiaUrl) {
+    const trabalho = processarPrintLead(sb, { grupoId: m.grupoId, messageId: m.messageId, midiaUrl: m.midiaUrl, midiaMime: m.midiaMime })
+      .catch((e) => console.error(LOGP, "erro ao ler print:", e));
+    const espera = (globalThis as any).EdgeRuntime?.waitUntil;
+    if (typeof espera === "function") espera.call((globalThis as any).EdgeRuntime, trabalho);
+  }
   return json({ ok: true, grupo: "guardada" });
+}
+
+// -------------------------------------------------------------------
+// LEAD DO NUMERO ANTIGO MANDADO COMO PRINT NO GRUPO (29/11/2026)
+//
+// Pedido do Fabio: o time manda no grupo o print da conversa de um lead que
+// ainda caiu no numero antigo. O CRM le a imagem com a mesma IA da Jully (so a
+// imagem vai para a API), confere se e conversa de lead com telefone legivel,
+// se a pessoa ja esta no CRM e se nao e numero da casa. Sendo lead novo, cria o
+// card na primeira etapa do funil ("Lead Novo") e poe o recado aprovado na fila
+// crm_ia_config.recados_fila (ic-ia-pre-atendimento envia um por vez, com
+// intervalo, so seg-sab 8h-20h, e reage com ✅ no print depois do envio).
+// Nada e escrito no grupo aqui. Liga com crm_ia_config.grupo_print_leads_ligado.
+// -------------------------------------------------------------------
+const LOGP = "[ic-meta-webhook][grupo-print]";
+const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+
+async function logPrint(sb: Supa, decisao: string, detalhe: Record<string, unknown>, clienteId: string | null = null): Promise<void> {
+  const { error } = await sb.from("ia_decisoes_log").insert({
+    cliente_crm_id: clienteId, etapa_pipeline: ETAPA_PRINT_LEAD, decisao, detalhe,
+  });
+  if (error) console.error(LOGP, "log nao gravado:", error.message);
+}
+
+function base64DeBytes(bytes: ArrayBuffer): string {
+  const u = new Uint8Array(bytes);
+  let bin = "";
+  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function lerPrintComClaude(apiKey: string, modelo: string, bytes: ArrayBuffer, mime: string): Promise<Partial<LeituraPrint> | null> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch(ANTHROPIC_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({
+        model: modelo,
+        max_tokens: 600,
+        system: SISTEMA_PRINT,
+        tools: [FERRAMENTA_PRINT],
+        tool_choice: { type: "tool", name: FERRAMENTA_PRINT.name },
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: mime, data: base64DeBytes(bytes) } },
+            { type: "text", text: "Leia este print e registre com a ferramenta." },
+          ],
+        }],
+      }),
+      signal: ctl.signal,
+    });
+    const data: any = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      console.error(LOGP, "Anthropic devolveu", r.status, String(data?.error?.message || "").slice(0, 200));
+      return null;
+    }
+    for (const b of Array.isArray(data.content) ? data.content : []) {
+      if (b && b.type === "tool_use" && b.name === FERRAMENTA_PRINT.name) return (b.input || {}) as Partial<LeituraPrint>;
+    }
+    return null;
+  } catch (e) {
+    console.error(LOGP, "leitura sem resposta:", e instanceof Error ? e.message : e);
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// Acrescenta o recado no fim da fila com trava otimista (so grava se a fila
+// estiver como foi lida). Ate 5 tentativas.
+async function porNaFilaDeRecados(sb: Supa, item: { card: string; texto: string; grupo: string; grupo_msg: string }): Promise<string | null> {
+  for (let i = 0; i < 5; i++) {
+    const { data: linha, error } = await sb.from("crm_ia_config").select("valor").eq("chave", "recados_fila").maybeSingle();
+    if (error) return "fila ilegivel: " + error.message;
+    if (!linha) {
+      const nova = filaComItem("", item)!;
+      const { error: errIns } = await sb.from("crm_ia_config").insert({ chave: "recados_fila", valor: nova });
+      if (!errIns) return null;
+      continue; // outra chamada criou a chave: le de novo
+    }
+    const atual = String((linha as any).valor ?? "");
+    const nova = filaComItem(atual, item);
+    if (nova === null) return "fila com formato invalido";
+    const { data: trava, error: errUpd } = await sb.from("crm_ia_config").update({ valor: nova })
+      .eq("chave", "recados_fila").eq("valor", atual).select("chave");
+    if (errUpd) return "fila nao gravada: " + errUpd.message;
+    if (trava && (trava as any[]).length) return null;
+    await esperar(300 + Math.floor(Math.random() * 700));
+  }
+  return "fila ocupada";
+}
+
+async function processarPrintLead(
+  sb: Supa, msg: { grupoId: string; messageId: string; midiaUrl: string; midiaMime: string | null },
+): Promise<void> {
+  const { data: cfgLinhas, error: errCfg } = await sb.from("crm_ia_config").select("chave, valor")
+    .in("chave", [CHAVE_PRINT_LEAD_LIGADO, "modelo"]);
+  if (errCfg) {
+    console.error(LOGP, "config ilegivel:", errCfg.message);
+    return;
+  }
+  const cfg: Record<string, string> = {};
+  for (const r of (cfgLinhas as any[]) || []) cfg[r.chave] = String(r.valor ?? "").trim();
+  if (cfg[CHAVE_PRINT_LEAD_LIGADO] !== "true") return;
+
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY") || "";
+  if (!apiKey) {
+    console.error(LOGP, "ANTHROPIC_API_KEY ausente");
+    await logPrint(sb, "sem_chave_ia", { message_id: msg.messageId });
+    return;
+  }
+  const midia = await baixarMidiaZapi({ url: msg.midiaUrl, mimeType: msg.midiaMime || "image/jpeg", prefixoLog: LOGP });
+  if (!midia) {
+    await logPrint(sb, "imagem_indisponivel", { message_id: msg.messageId });
+    return;
+  }
+  const mime = /^image\/(jpeg|png|webp|gif)$/.test(midia.mimeType) ? midia.mimeType : "image/jpeg";
+  const leitura = await lerPrintComClaude(apiKey, cfg.modelo || "claude-sonnet-5-5", midia.bytes, mime);
+  if (!leitura) {
+    await logPrint(sb, "leitura_falhou", { message_id: msg.messageId });
+    return;
+  }
+  const lead = leadDoPrint(leitura);
+  if (!lead) {
+    await logPrint(sb, "nao_e_lead", {
+      message_id: msg.messageId, conversa_de_lead: leitura.conversa_de_lead === true, telefone_lido: !!leitura.telefone,
+    });
+    return;
+  }
+
+  // Numero da casa (equipe, avisos, call center) nunca vira card.
+  const errV = await carregarVendedores(sb);
+  if (errV) {
+    console.error(LOGP, "vendedores ilegiveis:", errV);
+    return;
+  }
+  if (numerosDaCasa.has(lead.telefone)) {
+    await logPrint(sb, "numero_da_casa", { message_id: msg.messageId });
+    return;
+  }
+
+  // Numero da clinica na Z-API: dono do card e canal do recado.
+  const { data: linhas, error: errLinha } = await sb.from("vendedores_whatsapp").select("vendedor_id, vendedor_nome, funil_id")
+    .eq("ativo", true).eq("provedor", "zapi").not("zapi_instancia", "is", null).order("created_at", { ascending: true }).limit(1);
+  const linha = (linhas as any[])?.[0];
+  if (errLinha || !linha) {
+    console.error(LOGP, "sem numero Z-API ativo:", errLinha?.message || "nenhuma linha");
+    return;
+  }
+
+  // Ja esta no CRM (qualquer funil, inclusive apagado)? Nao cria nem manda nada.
+  const norm = normalizarBR(lead.telefone);
+  const { data: existentes, error: errEx } = await sb.from("clientes_crm").select("id")
+    .eq("telefone_norm", norm).is("mesclado_para", null).limit(1);
+  if (errEx) {
+    console.error(LOGP, "busca do card falhou:", errEx.message);
+    return;
+  }
+  if (existentes && (existentes as any[]).length) {
+    await logPrint(sb, "ja_no_crm", { message_id: msg.messageId }, String((existentes as any[])[0].id));
+    return;
+  }
+
+  const agoraIso = new Date().toISOString();
+  const etapa = await descobrirPrimeiraEtapa(sb, linha.funil_id ?? null);
+  const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(new Date());
+  const obs = `Veio pelo número antigo (print enviado no grupo em ${dia}).` + (lead.interesse ? ` Interesse: ${lead.interesse}.` : "");
+  const insert: Record<string, unknown> = {
+    nome: nomeDoCard(lead),
+    telefone: lead.telefone,
+    numero_whatsapp: lead.telefone,
+    etapa,
+    vendedor_id: linha.vendedor_id,
+    vendedor_nome: linha.vendedor_nome || null,
+    origem: lead.origem ? "anuncio" : "whatsapp",
+    observacoes: obs,
+    lead_chegou_em: agoraIso,
+  };
+  if (linha.funil_id) insert.funil_id = linha.funil_id;
+  const { data: novo, error: errIns } = await sb.from("clientes_crm").insert(insert).select("id").single();
+  if (errIns || !novo) {
+    console.error(LOGP, "card nao criado:", errIns?.message);
+    await logPrint(sb, ehColisaoUnicidade(errIns) ? "ja_no_crm" : "card_nao_criado", { message_id: msg.messageId });
+    return;
+  }
+  const cardId = String((novo as any).id);
+  const { error: errHist } = await sb.from("crm_historico").insert({
+    cliente_id: cardId, tipo: "automatico", etapa_anterior: null, etapa_nova: etapa, usuario_nome: "bot", descricao: obs,
+  });
+  if (errHist) console.warn(LOGP, "historico nao gravado:", errHist.message);
+
+  const erroFila = await porNaFilaDeRecados(sb, {
+    card: cardId, texto: textoRecadoPrint(lead), grupo: msg.grupoId, grupo_msg: msg.messageId,
+  });
+  if (erroFila) {
+    console.error(LOGP, "recado nao entrou na fila:", erroFila);
+    await logPrint(sb, "fila_falhou", { message_id: msg.messageId, erro: erroFila }, cardId);
+    return;
+  }
+  await logPrint(sb, "na_fila", { message_id: msg.messageId, com_interesse: !!lead.interesse, origem: lead.origem }, cardId);
+  console.log(LOGP, "lead do print: card criado e recado na fila", cardId);
 }
 
 // -------------------------------------------------------------------
