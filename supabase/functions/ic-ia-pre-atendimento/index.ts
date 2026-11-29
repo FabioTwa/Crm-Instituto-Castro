@@ -1607,7 +1607,9 @@ async function enviarRecadoPara(sb: SupabaseClient, clienteId: string, texto: st
 // ultimo envio, tira o PRIMEIRO item da fila (antes de enviar: nunca sai duas
 // vezes) e envia. Um paciente por vez, para o numero parecer humano.
 async function enviarFilaRecados(sb: SupabaseClient): Promise<Record<string, unknown> | null> {
-  const chaves = ["recados_fila", "recados_fila_ultimo", "recados_intervalo_min", "retomada_queda_horario"];
+  // recados_fila_liberar_dia (AAAA-MM-DD): libera a fila num domingo especifico,
+  // com aprovacao do Fabio (29/11/2026); a faixa de horario continua valendo.
+  const chaves = ["recados_fila", "recados_fila_ultimo", "recados_intervalo_min", "retomada_queda_horario", "recados_fila_liberar_dia"];
   const { data: linhas, error } = await sb.from("crm_ia_config").select("chave, valor").in("chave", chaves);
   if (error) return { decisao: "erro_leitura_fila", erro: error.message };
   const cfg: Record<string, string> = {};
@@ -1626,7 +1628,7 @@ async function enviarFilaRecados(sb: SupabaseClient): Promise<Record<string, unk
   }
   if (!fila.length) return null;
   const agora = new Date();
-  if (!podeMandarFollowup(agora, configRetomadaQueda(cfg).horario, TZ_PADRAO)) return { decisao: "fora_da_janela", faltam: fila.length };
+  if (!podeMandarFollowup(agora, configRetomadaQueda(cfg).horario, TZ_PADRAO, cfg.recados_fila_liberar_dia)) return { decisao: "fora_da_janela", faltam: fila.length };
   const n = Math.floor(Number(cfg.recados_intervalo_min || "5"));
   const intervaloMs = (Number.isFinite(n) ? Math.min(60, Math.max(1, n)) : 5) * 60000;
   const ultimo = Date.parse(cfg.recados_fila_ultimo || "");

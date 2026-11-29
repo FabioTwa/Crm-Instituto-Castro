@@ -1,6 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { decidirFollowup, followupsDoConfig, podeMandarFollowup, textoFollowupFixo, TEXTOS_FOLLOWUP } from "./ia-followup.ts";
 import { respostaProibida } from "./pos-validacao.ts";
+import { TZ_PADRAO } from "./horario.ts";
 
 const agora = new Date("2026-10-22T15:00:00.000Z"); // quinta 12:00 em Sao Paulo
 const antes = (min: number) => new Date(agora.getTime() - min * 60000).toISOString();
@@ -53,4 +54,13 @@ Deno.test("janela de envio: 8h as 20h, nunca domingo", () => {
 Deno.test("textos fixos de retomada passam na pos-validacao", () => {
   for (const grupo of TEXTOS_FOLLOWUP) for (const t of grupo) assertEquals(respostaProibida(t), null, t);
   assertEquals(textoFollowupFixo(9, () => 0), TEXTOS_FOLLOWUP[2][0]);
+});
+
+Deno.test("podeMandarFollowup: domingo so no dia liberado, dentro da faixa", () => {
+  const dom11h = new Date("2026-11-29T14:00:00Z"); // domingo 11h em Sao Paulo
+  const dom21h = new Date("2026-11-30T00:30:00Z"); // domingo 21h30
+  assertEquals(podeMandarFollowup(dom11h, "08:00-20:00"), false);
+  assertEquals(podeMandarFollowup(dom11h, "08:00-20:00", TZ_PADRAO, "2026-11-29"), true);
+  assertEquals(podeMandarFollowup(dom11h, "08:00-20:00", TZ_PADRAO, "2026-12-06"), false);
+  assertEquals(podeMandarFollowup(dom21h, "08:00-20:00", TZ_PADRAO, "2026-11-29"), false);
 });
