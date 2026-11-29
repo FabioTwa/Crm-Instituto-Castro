@@ -37,12 +37,15 @@ function minutosDe(hhmm: string): number | null {
   return h * 60 + mi;
 }
 
-export function podeMandarFollowup(agoraUTC: Date, horario: string | null | undefined, tz: string = TZ_PADRAO): boolean {
+// liberarDia ("AAAA-MM-DD", hora local): excecao aprovada pelo Fabio para um dia
+// especifico (ex.: domingo 29/11/2026), mantendo a faixa de horario.
+export function podeMandarFollowup(agoraUTC: Date, horario: string | null | undefined, tz: string = TZ_PADRAO, liberarDia = ""): boolean {
   const [ini, fim] = String(horario || FOLLOWUP_HORARIO_PADRAO).split("-");
   const a = minutosDe(ini) ?? 8 * 60;
   const b = minutosDe(fim) ?? 20 * 60;
   const p = partesNoFuso(agoraUTC, tz);
-  if (p.diaSemana === 0) return false;
+  const diaLocal = `${p.ano}-${String(p.mes).padStart(2, "0")}-${String(p.dia).padStart(2, "0")}`;
+  if (p.diaSemana === 0 && String(liberarDia || "").trim() !== diaLocal) return false;
   const agora = p.hora * 60 + p.minuto;
   return agora >= a && agora < b;
 }
