@@ -90,7 +90,7 @@ import { chamadaInternaValida, headersInternos, tokenDoHeader, usuarioAtivo } fr
 import { iaConfig, icFlag } from "../_shared/flags.ts";
 import { canonicoTelefone, soDigitos, telefonePlausivel, variacoesTelefone } from "../_shared/telefone.ts";
 import { canalDaLinha, canalDoVendedor, type CanalEnvio, enviarTextoCanal, provedorDaLinha } from "../_shared/whatsapp-envio.ts";
-import { type CanalZapi, type ChatZapi, chatsZapi, lerMensagemZapi, mensagensChatZapi, msLeitura, segundosDigitando, statusZapi } from "../_shared/zapi.ts";
+import { type CanalZapi, type ChatZapi, chatsZapi, lerMensagemZapi, mensagensChatZapi, msLeitura, reagirMensagemZapi, segundosDigitando, statusZapi } from "../_shared/zapi.ts";
 import { detectarHandoff, handoffCalaIA, RESPOSTA_URGENCIA } from "../_shared/handoff-regras.ts";
 import { contextoReclamacao, detectarReclamacao, HORAS_ENTRE_ALERTAS } from "../_shared/reclamacao.ts";
 import { respostaProibida } from "../_shared/pos-validacao.ts";
@@ -1614,7 +1614,9 @@ async function enviarFilaRecados(sb: SupabaseClient): Promise<Record<string, unk
   for (const r of (linhas as any[]) || []) cfg[r.chave] = String(r.valor ?? "");
   const bruto = (cfg.recados_fila || "").trim();
   if (!bruto) return null;
-  let fila: Array<{ card?: string; texto?: string }>;
+  // grupo/grupo_msg (opcionais, 29/11/2026): print do grupo que originou o
+  // recado; depois do envio a Jully reage com ✅ nele.
+  let fila: Array<{ card?: string; texto?: string; grupo?: string; grupo_msg?: string }>;
   try {
     const v = JSON.parse(bruto);
     if (!Array.isArray(v)) throw new Error("nao_e_lista");
@@ -1641,7 +1643,25 @@ async function enviarFilaRecados(sb: SupabaseClient): Promise<Record<string, unk
   const texto = String(item?.texto || "").trim();
   if (!/^[0-9a-f-]{36}$/i.test(clienteId) || !texto) return { ok: false, erro: "item_invalido", faltam: resto.length };
   const r = await enviarRecadoPara(sb, clienteId, texto, "recado_fila");
-  return { ...r, faltam: resto.length };
+  let reagiu: boolean | undefined;
+  const grupo = String(item?.grupo || "").trim();
+  const grupoMsg = String(item?.grupo_msg || "").trim();
+  if (r.ok && grupo.endsWith("-group") && grupoMsg) reagiu = await reagirNoGrupo(sb, grupo, grupoMsg);
+  return { ...r, faltam: resto.length, ...(reagiu === undefined ? {} : { reagiu }) };
+}
+
+// ✅ no print do grupo depois que o recado saiu (pedido do Fabio, 29/11/2026).
+// Pelo numero da clinica na Z-API; falha so vira log.
+async function reagirNoGrupo(sb: SupabaseClient, grupo: string, messageId: string): Promise<boolean> {
+  const { data, error } = await sb.from("vendedores_whatsapp").select("*")
+    .eq("ativo", true).eq("provedor", "zapi").not("zapi_instancia", "is", null).order("created_at", { ascending: true }).limit(1);
+  if (error) return false;
+  const res = canalDaLinha((data as any[])?.[0] || null, (n) => Deno.env.get(n));
+  if (!res.ok || res.canal.provedor !== "zapi") return false;
+  const canal: CanalZapi = { instancia: res.canal.instancia, token: res.canal.token, clientToken: res.canal.clientToken };
+  await new Promise((ok) => setTimeout(ok, 3000 + Math.floor(Math.random() * 5000)));
+  await lerMensagemZapi(canal, grupo, messageId, LOG);
+  return await reagirMensagemZapi(canal, grupo, messageId, "✅", LOG);
 }
 
 async function upsertConfig(sb: SupabaseClient, chave: string, valor: string): Promise<void> {
