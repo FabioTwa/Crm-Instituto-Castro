@@ -58,7 +58,8 @@ export const FERRAMENTA_PRINT = {
 export const SISTEMA_PRINT =
   "Voce le prints de conversas do WhatsApp de uma clinica medica. Transcreva SO o que esta visivel na imagem, " +
   "sem deduzir nem completar nada. Ignore fotos de perfil. Nunca invente telefone, nome ou interesse: " +
-  "se algo nao estiver legivel, use null. Responda chamando a ferramenta registrar_print.";
+  "se algo nao estiver legivel, use null. Responda SEMPRE e SOMENTE chamando a ferramenta registrar_print, uma vez, " +
+  "mesmo quando a imagem nao for uma conversa (nesse caso conversa_de_lead = false).";
 
 export type LeituraPrint = {
   conversa_de_lead: boolean;

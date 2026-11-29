@@ -2000,7 +2000,9 @@ async function lerPrintComClaude(apiKey: string, modelo: string, bytes: ArrayBuf
         max_tokens: 600,
         system: SISTEMA_PRINT,
         tools: [FERRAMENTA_PRINT],
-        tool_choice: { type: "tool", name: FERRAMENTA_PRINT.name },
+        // tool_choice "tool"/"any" nao e aceito pelo modelo atual (400 em 29/11/2026):
+        // "auto" + instrucao no sistema para chamar a ferramenta.
+        tool_choice: { type: "auto" },
         messages: [{
           role: "user",
           content: [
