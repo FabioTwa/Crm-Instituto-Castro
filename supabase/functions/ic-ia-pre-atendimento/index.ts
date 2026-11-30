@@ -1666,6 +1666,28 @@ async function reagirNoGrupo(sb: SupabaseClient, grupo: string, messageId: strin
   return await reagirMensagemZapi(canal, grupo, messageId, "✅", LOG);
 }
 
+// ✅ avulso num print ja tratado do grupo (30/11/2026, pedido do Fabio: todo
+// print olhado ganha ✅). Quem tem acesso ao banco grava em
+// crm_ia_config.grupo_reagir "<grupo>|<message_id>" (um por linha). A chave e
+// limpa ANTES de reagir, para nunca repetir. So grupo (-group).
+async function reagirPendenteNoGrupo(sb: SupabaseClient): Promise<Record<string, unknown> | null> {
+  const { data: linha } = await sb.from("crm_ia_config").select("valor").eq("chave", "grupo_reagir").maybeSingle();
+  const bruto = String((linha as any)?.valor ?? "").trim();
+  if (!bruto) return null;
+  const { data: trava } = await sb.from("crm_ia_config").update({ valor: "" })
+    .eq("chave", "grupo_reagir").eq("valor", (linha as any).valor).select("chave");
+  if (!trava || !(trava as any[]).length) return { decisao: "outra_rodada" };
+  const itens = bruto.split(/\n+/).map((l) => l.trim().split("|")).slice(0, 10);
+  const feitos: Array<{ msg: string; reagiu: boolean }> = [];
+  for (const [grupo, msg] of itens) {
+    const g = String(grupo || "").trim();
+    const m = String(msg || "").trim();
+    if (!g.endsWith("-group") || !/^[A-Za-z0-9]{6,64}$/.test(m)) continue;
+    feitos.push({ msg: m, reagiu: await reagirNoGrupo(sb, g, m) });
+  }
+  return { feitos };
+}
+
 async function upsertConfig(sb: SupabaseClient, chave: string, valor: string): Promise<void> {
   const { error } = await sb.from("crm_ia_config").upsert({ chave, valor }, { onConflict: "chave" });
   if (error) console.warn(LOG, "crm_ia_config", chave, "falhou:", error.message);
@@ -2670,6 +2692,11 @@ Deno.serve(async (req: Request) => {
         console.error(LOG, "fila de recados falhou:", e instanceof Error ? e.message : e);
         return { ok: false, erro: "excecao" };
       });
+      // ✅ avulso em print ja tratado (crm_ia_config.grupo_reagir).
+      const grupo_reagir = await reagirPendenteNoGrupo(sb).catch((e) => {
+        console.error(LOG, "reacao avulsa falhou:", e instanceof Error ? e.message : e);
+        return { ok: false, erro: "excecao" };
+      });
       const r = await encerrarInativas(sb);
       // Lembrete de confirmacao (temporario; desliga com confirmacao_antes_horas vazio).
       const confirmacoes = await lembrarConfirmacoes(sb).catch((e) => {
@@ -2681,7 +2708,7 @@ Deno.serve(async (req: Request) => {
         console.error(LOG, "retomada pos-queda falhou:", e instanceof Error ? e.message : e);
         return { ok: false, erro: "excecao" };
       });
-      return json({ ...r, confirmacoes, retomada_queda, teste_aviso, pendentes, recado, recados_fila });
+      return json({ ...r, confirmacoes, retomada_queda, teste_aviso, pendentes, recado, recados_fila, grupo_reagir });
     }
 
     const clienteId = String(body.cliente_crm_id || "").trim();

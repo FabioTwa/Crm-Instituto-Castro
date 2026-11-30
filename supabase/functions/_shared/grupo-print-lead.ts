@@ -18,56 +18,80 @@ import { primeiroNomeDe } from "./texto.ts";
 export const ETAPA_PRINT_LEAD = "grupo_print_lead";
 export const CHAVE_PRINT_LEAD_LIGADO = "grupo_print_leads_ligado";
 
-// Ferramenta que a IA e obrigada a chamar (tool_choice) com o que leu no print.
+// Ferramenta que a IA chama com o que leu no print. Desde 30/11/2026 o print
+// pode ser uma conversa (1 contato) ou a LISTA de conversas do numero antigo
+// (varios contatos), pedido do Fabio.
+const CONTATO_SCHEMA = {
+  type: "object",
+  properties: {
+    telefone: {
+      type: ["string", "null"],
+      description: "Telefone do contato EXATAMENTE como aparece (ex.: +55 11 97984-0117). null se nao estiver inteiro e legivel.",
+    },
+    nome_perfil: {
+      type: ["string", "null"],
+      description: "Nome do perfil como aparece (ex.: o texto depois de ~). null se so aparece o numero.",
+    },
+    parece_lead: {
+      type: "boolean",
+      description: "true so se o que aparece mostra uma pessoa procurando atendimento da clinica (ex.: 'vim atraves do anuncio', pergunta sobre consulta/tratamento, ou a saudacao automatica de anuncio). false para grupos, a propria conta ('Eu'), equipe, fornecedores ou qualquer duvida.",
+    },
+    lead_escreveu: {
+      type: "boolean",
+      description: "true se a mensagem do contato aparece INTEIRA (nao cortada com '...').",
+    },
+    interesse: {
+      type: ["string", "null"],
+      description: "So se a mensagem inteira do contato diz o que quer: o interesse em poucas palavras para completar 'com interesse em ...' (ex.: 'fazer uma avaliação nutrológica'), com as palavras do contato. null se nao disse ou se a mensagem esta cortada.",
+    },
+    origem: {
+      type: ["string", "null"],
+      enum: ["facebook", "instagram", "anuncio", null],
+      description: "'facebook' ou 'instagram' se o print mostra o anuncio dessa rede; 'anuncio' se mostra anuncio sem rede (inclusive 'vim atraves do anuncio'); null se nao mostra.",
+    },
+  },
+  required: ["telefone", "nome_perfil", "parece_lead", "lead_escreveu", "interesse", "origem"],
+} as const;
+
 export const FERRAMENTA_PRINT = {
   name: "registrar_print",
-  description: "Registra o que esta escrito no print de uma conversa do WhatsApp.",
+  description: "Registra o que esta visivel no print do WhatsApp.",
   input_schema: {
     type: "object",
     properties: {
-      conversa_de_lead: {
-        type: "boolean",
-        description: "true so se a imagem for o print de uma conversa do WhatsApp com um contato (pessoa interessada em atendimento da clinica). false para qualquer outra coisa.",
+      tipo_print: {
+        type: "string",
+        enum: ["conversa", "lista_conversas", "outro"],
+        description: "'conversa' = tela de UMA conversa aberta; 'lista_conversas' = tela inicial do WhatsApp com a lista de conversas; 'outro' = qualquer outra imagem.",
       },
-      telefone: {
-        type: ["string", "null"],
-        description: "Telefone do contato EXATAMENTE como aparece no print (ex.: +55 11 97984-0117). null se nao estiver inteiro e legivel.",
-      },
-      nome_perfil: {
-        type: ["string", "null"],
-        description: "Nome do perfil do contato como aparece no print (ex.: o texto depois de ~). null se nao houver.",
-      },
-      lead_escreveu: {
-        type: "boolean",
-        description: "true se o contato escreveu alguma mensagem propria (fora mensagens automaticas da clinica).",
-      },
-      interesse: {
-        type: ["string", "null"],
-        description: "So se o contato escreveu o que quer: o interesse em poucas palavras, comecando por verbo no infinitivo ou substantivo, para completar a frase 'com interesse em ...' (ex.: 'fazer uma avaliação nutrológica'). Use as palavras do contato. null se ele nao disse.",
-      },
-      origem: {
-        type: ["string", "null"],
-        enum: ["facebook", "instagram", "anuncio", null],
-        description: "Se o print mostra que o contato veio de anuncio: 'facebook', 'instagram' ou 'anuncio' (sem rede identificada). null se nao mostra.",
+      contatos: {
+        type: "array",
+        description: "Em 'conversa', o contato da conversa (1 item). Em 'lista_conversas', cada linha da lista, na ordem. Em 'outro', vazio.",
+        items: CONTATO_SCHEMA,
       },
     },
-    required: ["conversa_de_lead", "telefone", "nome_perfil", "lead_escreveu", "interesse", "origem"],
+    required: ["tipo_print", "contatos"],
   },
 } as const;
 
 export const SISTEMA_PRINT =
-  "Voce le prints de conversas do WhatsApp de uma clinica medica. Transcreva SO o que esta visivel na imagem, " +
-  "sem deduzir nem completar nada. Ignore fotos de perfil. Nunca invente telefone, nome ou interesse: " +
-  "se algo nao estiver legivel, use null. Responda SEMPRE e SOMENTE chamando a ferramenta registrar_print, uma vez, " +
-  "mesmo quando a imagem nao for uma conversa (nesse caso conversa_de_lead = false).";
+  "Voce le prints do WhatsApp de uma clinica medica: a tela de uma conversa ou a lista de conversas. Transcreva SO o que " +
+  "esta visivel na imagem, sem deduzir nem completar nada. Ignore fotos de perfil. Nunca invente telefone, nome ou " +
+  "interesse: se algo nao estiver legivel, use null. Responda SEMPRE e SOMENTE chamando a ferramenta registrar_print, " +
+  "uma vez, mesmo quando a imagem nao for do WhatsApp (nesse caso tipo_print = 'outro' e contatos vazio).";
 
-export type LeituraPrint = {
-  conversa_de_lead: boolean;
+export type ContatoPrint = {
   telefone: string | null;
   nome_perfil: string | null;
+  parece_lead: boolean;
   lead_escreveu: boolean;
   interesse: string | null;
   origem: "facebook" | "instagram" | "anuncio" | null;
+};
+
+export type LeituraPrint = {
+  tipo_print: "conversa" | "lista_conversas" | "outro";
+  contatos: ContatoPrint[];
 };
 
 export type LeadDoPrint = {
@@ -104,18 +128,39 @@ export function interesseDoPrint(bruto: unknown): string | null {
   return s.charAt(0).toLocaleLowerCase("pt-BR") + s.slice(1);
 }
 
-// Valida o que a IA leu. null = nao e lead com telefone legivel (nada a fazer).
-export function leadDoPrint(l: Partial<LeituraPrint> | null | undefined): LeadDoPrint | null {
-  if (!l || l.conversa_de_lead !== true) return null;
-  const telefone = telefoneDoPrint(l.telefone);
+// Valida UM contato lido. null = nao parece lead ou sem telefone legivel.
+export function leadDoContato(c: Partial<ContatoPrint> | null | undefined): LeadDoPrint | null {
+  if (!c || c.parece_lead !== true) return null;
+  const telefone = telefoneDoPrint(c.telefone);
   if (!telefone) return null;
-  const origem = l.origem === "facebook" || l.origem === "instagram" || l.origem === "anuncio" ? l.origem : null;
+  const origem = c.origem === "facebook" || c.origem === "instagram" || c.origem === "anuncio" ? c.origem : null;
   return {
     telefone,
-    nome: nomeDoPrint(l.nome_perfil),
-    interesse: l.lead_escreveu === true ? interesseDoPrint(l.interesse) : null,
+    nome: nomeDoPrint(c.nome_perfil),
+    interesse: c.lead_escreveu === true ? interesseDoPrint(c.interesse) : null,
     origem,
   };
+}
+
+export type ResultadoLeitura = { tipo: "conversa" | "lista_conversas" | "outro"; leads: LeadDoPrint[]; ignorados: number };
+
+// Valida a leitura inteira: leads unicos por telefone (no maximo 15 por print).
+export function leadsDoPrint(l: Partial<LeituraPrint> | null | undefined): ResultadoLeitura {
+  const tipo = l && (l.tipo_print === "conversa" || l.tipo_print === "lista_conversas") ? l.tipo_print : "outro";
+  const contatos = tipo === "outro" || !Array.isArray(l?.contatos) ? [] : (l!.contatos as Partial<ContatoPrint>[]);
+  const vistos = new Set<string>();
+  const leads: LeadDoPrint[] = [];
+  let ignorados = 0;
+  for (const c of contatos.slice(0, 15)) {
+    const lead = leadDoContato(c);
+    if (!lead || vistos.has(lead.telefone)) {
+      ignorados++;
+      continue;
+    }
+    vistos.add(lead.telefone);
+    leads.push(lead);
+  }
+  return { tipo, leads, ignorados };
 }
 
 // Recado da Jully (aprovado pelo Fabio em 29/11/2026). Paragrafos separados
