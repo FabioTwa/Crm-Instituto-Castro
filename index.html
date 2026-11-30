@@ -6600,7 +6600,7 @@
                     <h3>Alterar Senha</h3>
                     <div class="perfil-field">
                         <label>Nova senha</label>
-                        <input type="password" class="form-input" id="perfil-nova-senha" placeholder="Nova senha (mín. 6 caracteres)" minlength="6">
+                        <input type="password" class="form-input" id="perfil-nova-senha" placeholder="Mínimo 8 caracteres, com maiúscula, número e símbolo" minlength="8">
                     </div>
                     <button class="btn btn-primary" onclick="alterarSenha()" id="btn-alterar-senha" style="background:var(--ic-primary)">Alterar Senha</button>
                 </div>
@@ -8675,10 +8675,8 @@ async function _loadCRMImpl(container, seq) {
     html += '<select class="form-select" id="crm-filtro-valor" onchange="crmOnFiltroBarra()" style="padding:8px 12px;font-size:13px;border-radius:10px"><option value="">Todos</option><option value="com">Com valor</option><option value="sem">Sem valor</option></select></div>';
     html += '<div><label style="font-size:11px;font-weight:700;color:var(--ic-muted);display:block;margin-bottom:6px">Origem</label>';
     html += '<select class="form-select" id="crm-filtro-origem" onchange="crmOnFiltroBarra()" style="padding:8px 12px;font-size:13px;border-radius:10px"><option value="">Todas</option><option value="whatsapp">WhatsApp</option><option value="indicacao">Indicação</option><option value="lista_prospeccao">Lista/Prospecção</option><option value="planilha">Planilha</option><option value="importacao">Importação</option><option value="evento">Evento</option><option value="visita">Visita</option><option value="manual">Manual</option><option value="anuncio">Anúncio</option></select></div>';
-    // [ic] O status de contrato depende da camada de vendas, fora de escopo nesta versão (Parte 4).
-    // O seletor fica visível e desabilitado, com a explicação no tooltip, em vez de sumir.
-    html += '<div title="Indisponível nesta versão" class="ic-tooltip-desabilitado"><label style="font-size:11px;font-weight:700;color:var(--ic-muted);display:block;margin-bottom:6px">Status de contrato</label>';
-    html += '<select class="form-select" id="crm-filtro-contrato" disabled title="Indisponível nesta versão" style="padding:8px 12px;font-size:13px;border-radius:10px"><option value="">Indisponível nesta versão</option></select></div>';
+    // [ic] Status de contrato: depende da camada de vendas, fora do escopo do IC. O seletor saiu da tela
+    // (ficava desabilitado, só ocupando espaço); crmCarregarFiltroContrato continua tratando valor vazio.
     html += '<div><label style="font-size:11px;font-weight:700;color:var(--ic-muted);display:block;margin-bottom:6px">Fechados em</label>';
     html += '<input type="month" class="form-input" id="crm-filtro-fechados" onchange="aplicarFiltroFechadosEm(this.value)" style="padding:8px 12px;font-size:13px;border-radius:10px">';
     html += '<div style="font-size:10px;color:var(--ic-muted);margin-top:2px">Leads ganhos neste mês</div></div>';
@@ -12070,61 +12068,34 @@ async function verificarAvancoAutomatico(clienteId) {
 
 async function crmExcluirCliente(id) {
     icConfirmar('Tem certeza que deseja excluir este cliente do CRM? Esta ação não pode ser desfeita.', "Excluir", async function () {
-    // Deletar vendas vinculadas (e suas conciliações e pagamentos)
-    var vendasVinc = await supabaseClient.from('vendas').select('id').or('cliente_crm_id.eq.' + id);
-    if (!vendasVinc.data || vendasVinc.data.length === 0) {
-        // Buscar também por dados_preenchidos vinculados
-        var dpVinc = await supabaseClient.from('dados_preenchidos').select('id').eq('cliente_crm_id', id);
-        if (dpVinc.data && dpVinc.data.length > 0) {
-            var dpIds = dpVinc.data.map(function(d) { return d.id; });
-            var vendasDp = await supabaseClient.from('vendas').select('id').in('dados_preenchidos_id', dpIds);
-            if (vendasDp.data) vendasVinc.data = vendasDp.data;
-        }
+    // Auditoria 30/11/2026: a versão herdada procurava fichas e vendas em tabelas e funções que não
+    // existem no IC (dados_preenchidos, fn_excluir_venda, fn_excluir_ficha), tentava apagar o histórico
+    // do card (a RLS barra; o histórico fica, como deve) e dizia "excluído" sem conferir se a exclusão
+    // tinha mesmo acontecido. Agora: card com venda não é excluído; o card é só marcado como excluído
+    // (deleted_at, nada é apagado de verdade) e o resultado é conferido.
+    var vendasVinc = await supabaseClient.from('vendas').select('id').eq('cliente_crm_id', id).is('deleted_at', null).limit(1);
+    if (vendasVinc.error) {
+        showToast('O card NÃO foi excluído: ' + vendasVinc.error.message, 'error');
+        return;
     }
-    // Excluir o card apagava FISICAMENTE as vendas, os pagamentos, as
-    // conciliacoes e as fichas dele. Nada disso voltava. Agora tudo e
-    // deleted_at, pela mesma porta: venda que ja conta no mes recusa, e o card
-    // nao e excluido pela metade.
     if (vendasVinc.data && vendasVinc.data.length > 0) {
-        var quemDel = currentUser || {};
-        for (var vi = 0; vi < vendasVinc.data.length; vi++) {
-            var rDel = await supabaseClient.rpc('fn_excluir_venda', {
-                p_venda_id: vendasVinc.data[vi].id, p_motivo: 'card excluido',
-                p_autor_id: quemDel.id ? String(quemDel.id) : null,
-                p_autor_nome: (quemDel.user_metadata && quemDel.user_metadata.name) || quemDel.name || null,
-                p_autor_email: quemDel.email || null, p_confirmo_impacto: false
-            });
-            if (rDel.error) {
-                showToast('O card NÃO foi excluído: ' + rDel.error.message, 'error');
-                return;
-            }
-        }
+        showToast('O card NÃO foi excluído: ele tem venda registrada.', 'error');
+        return;
     }
-    // Fichas: soft-delete, uma a uma, pela mesma porta.
-    var dpDoCard = await supabaseClient.from('dados_preenchidos').select('id').eq('cliente_crm_id', id).is('deleted_at', null);
-    for (var di = 0; di < ((dpDoCard.data) || []).length; di++) {
-        var quemF = currentUser || {};
-        await supabaseClient.rpc('fn_excluir_ficha', {
-            p_dp_id: dpDoCard.data[di].id, p_motivo: 'card excluido',
-            p_autor_id: quemF.id ? String(quemF.id) : null,
-            p_autor_nome: (quemF.user_metadata && quemF.user_metadata.name) || quemF.name || null,
-            p_autor_email: quemF.email || null
-        });
-    }
-    // Deletar histórico
-    await supabaseClient.from('crm_historico').delete().eq('cliente_id', id);
-    // Deletar lead vinculado (tela de Leads)
-    await supabaseClient.from('leads_diario').delete().eq('crm_cliente_id', id);
-    // Soft-delete do cliente (PROTECAO: hard-delete bloqueado por trigger no banco)
     var __sessDel = await supabaseClient.auth.getSession();
     var __uidDel = __sessDel && __sessDel.data && __sessDel.data.session ? __sessDel.data.session.user.id : null;
-    await supabaseClient.from('clientes_crm').update({
+    // Soft-delete do cliente (PROTECAO: hard-delete bloqueado por trigger no banco)
+    var rDel = await supabaseClient.from('clientes_crm').update({
         deleted_at: new Date().toISOString(),
         deleted_by_user_id: __uidDel,
-        delete_reason: 'Excluido pelo usuário (cascade)'
-    }).eq('id', id);
-    logAudit('cliente_crm_excluido_cascade', 'clientes_crm', id, null, { vendas_excluidas: vendasVinc.data ? vendasVinc.data.length : 0 });
-    showToast('Cliente e vendas vinculadas excluídos.', 'success');
+        delete_reason: 'Excluido pelo usuário'
+    }).eq('id', id).select('id');
+    if (rDel.error || !rDel.data || !rDel.data.length) {
+        showToast('O card NÃO foi excluído' + (rDel.error ? ': ' + rDel.error.message : ' (sem permissão para este card).'), 'error');
+        return;
+    }
+    logAudit('cliente_crm_excluido', 'clientes_crm', id, null, null);
+    showToast('Cliente excluído.', 'success');
     showView('view-crm');
 }, true);
 }
@@ -15230,7 +15201,9 @@ async function salvarPerfil() {
 async function alterarSenha() {
     var btn = document.getElementById('btn-alterar-senha');
     var novaSenha = document.getElementById('perfil-nova-senha').value;
-    if (!novaSenha || novaSenha.length < 6) { showToast('A senha deve ter pelo menos 6 caracteres.', 'error'); return; }
+    // Mesma regra da criação de usuário (validatePassword). Antes aceitava 6 caracteres quaisquer.
+    var regraSenha = validatePassword(novaSenha || '');
+    if (!regraSenha.valid) { showToast('Senha fraca: ' + regraSenha.errors.join(', ') + '.', 'error'); return; }
     setBtnLoading(btn, true);
     var result = await supabaseClient.auth.updateUser({ password: novaSenha });
     setBtnLoading(btn, false);
@@ -15980,7 +15953,6 @@ async function _loadLeadsImpl(container, filtrosPreservados) {
         html += '<div style="font-size:12px;color:var(--ic-muted);margin:-6px 0 12px">' + prospectadosTela
               + ' leads prospectados pela equipe estão fora de toda esta tela. Aqui se mede o que o tráfego traz; eles continuam no CRM e nas demais telas.</div>';
     }
-    html += '<div style="font-size:12px;color:var(--ic-muted);margin:-6px 0 12px">Dados de chegada a partir de agosto/2026. Antes disso os cards foram registrados em lote e a data de entrada não é a de chegada.</div>';
 
     // Alerta de integridade: card com etapa que nao casa com crm_funil_etapas
     // some das contas por etapa sem avisar. Basta renomear uma etapa.
@@ -17217,7 +17189,7 @@ async function _loadJornadaLeadImpl(container) {
         html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">';
         porFunil.forEach(function(f) {
             var corF = f.conversaoPct >= 30 ? 'var(--ic-accent)' : (f.conversaoPct >= 15 ? 'var(--ic-star)' : 'var(--ic-danger)');
-            var clicavel = f.qtdConvertidos > 0;
+            var clicavel = f.qtdConvertidos > 0 && typeof abrirVendasConvertidasFunil === 'function';
             var hover = clicavel ? 'cursor:pointer;transition:transform 0.1s,box-shadow 0.1s" onmouseover="this.style.transform=\'translateY(-2px)\';this.style.boxShadow=\'0 4px 12px rgba(0,0,0,0.08)\'" onmouseout="this.style.transform=\'none\';this.style.boxShadow=\'none\'" onclick="abrirVendasConvertidasFunil(\'' + f.id + '\', ' + JSON.stringify(f.nome).replace(/"/g, '&quot;') + ')"' : '"';
             html += '<div style="background:var(--ic-bg-ice);border:1px solid var(--ic-border);border-radius:8px;padding:14px;' + hover + '>';
             html += '<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:700;font-size:14px">' + escapeHtml(f.nome) + '</div>';

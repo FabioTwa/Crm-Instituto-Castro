@@ -630,15 +630,20 @@
 
     function icAgendaItemHtml(a) {
         var st = a.status || 'pendente';
+        // Agendamento importado do Support Clinic (SQL 62): só leitura. Quem confirma,
+        // cancela ou marca falta é o próprio Support Clinic; a importação diária traz o novo status.
+        var doSC = a.origem === 'support_clinic';
         var h = '<div class="ic-agenda-item" data-id="' + a.id + '">';
         h += '<div><div class="ic-agenda-hora">' + icHoraBR(a.inicio) + '</div><div class="ic-agenda-sub">' + icHoraBR(a.fim) + '</div></div>';
         h += '<div><div class="ic-agenda-nome"><a href="#" onclick="openCRMDetalhe(\'' + a.cliente_crm_id + '\');return false;" style="color:inherit">' + escapeHtml(a.nome || 'Lead') + '</a>'
            + ' <span class="ic-badge ic-status-' + st + '">' + (IC_STATUS_AG[st] || st) + '</span>'
-           + (a.origem === 'ia' ? ' <span class="ic-badge ic-badge-ia" title="Proposto pela assistente virtual; confirmação é humana">Proposto pela IA</span>' : '') + '</div>';
+           + (a.origem === 'ia' ? ' <span class="ic-badge ic-badge-ia" title="Proposto pela assistente virtual; confirmação é humana">Proposto pela IA</span>' : '')
+           + (doSC ? ' <span class="ic-badge ic-badge-neutro" title="Importado do Support Clinic. Para mudar, altere no Support Clinic.">Support Clinic</span>' : '') + '</div>';
         h += '<div class="ic-agenda-sub">' + escapeHtml(a.titulo || '') + ' · ' + escapeHtml(icFormatarTelefoneBR(a.telefone || '')) + ' · ' + escapeHtml(a.responsavel_nome || 'Sem responsável')
            + (a.funil_nome ? ' · ' + escapeHtml(a.funil_nome) : '') + (a.etapa_label ? ' / ' + escapeHtml(a.etapa_label) : '') + '</div>';
-        h += '<div class="ic-agenda-sub">' + icSyncBadge(a) + (a.observacoes ? ' · ' + escapeHtml(String(a.observacoes).slice(0, 80)) : '') + '</div></div>';
+        h += '<div class="ic-agenda-sub">' + (doSC ? '' : icSyncBadge(a) + (a.observacoes ? ' · ' : '')) + (a.observacoes ? escapeHtml(String(a.observacoes).slice(0, 80)) : '') + '</div></div>';
         h += '<div class="ic-agenda-acoes">';
+        if (doSC) { h += '</div></div>'; return h; }
         if (st === 'pendente') h += '<button class="btn btn-sm btn-primary" onclick="icAgendamentoStatus(\'' + a.id + '\',\'confirmado\')">Confirmar</button>';
         if (st === 'confirmado') {
             h += '<button class="btn btn-sm btn-primary" onclick="icAgendamentoStatus(\'' + a.id + '\',\'realizado\')">Realizado</button>';
