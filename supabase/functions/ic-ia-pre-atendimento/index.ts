@@ -132,6 +132,7 @@ import {
 } from "../_shared/confirmacao-agendamento.ts";
 import { decidirEncerramento, ETAPA_ENCERRAMENTO, jaEncerrada, mensagensDaConversaAtual, minutosEncerramento } from "../_shared/ia-encerramento.ts";
 import { detectarAgendamento, detectarNegociacao, type EventoFunil } from "../_shared/funil-ia.ts";
+import { ehMensagemAutomatica } from "../_shared/mensagem-automatica.ts";
 import {
   configRetomadaQueda,
   type ConfigRetomadaQueda,
@@ -747,6 +748,27 @@ async function rodarNaVez(
   }
   if (!p.envioLigado || !p.canal) {
     console.log(LOG, "modo sombra:", { config_sombra: fase.sombra, flag: p.envioLigado, provedor: p.canal?.provedor ?? null, motivo: p.canal ? null : motivoSemCanal });
+  }
+
+  // Mensagem automatica de sistema (codigo do Facebook, Google...): nao responde.
+  // Segunda barreira, alem do webhook (30/11/2026). So cala quando TODAS as
+  // mensagens novas do lead (desde a ultima resposta) sao automaticas.
+  {
+    const { data: ult } = await sb
+      .from("crm_conversas")
+      .select("direcao, mensagem")
+      .eq("cliente_crm_id", body.cliente_crm_id)
+      .order("criada_em", { ascending: false })
+      .limit(10);
+    const novas: string[] = [];
+    for (const m of (ult as any[]) || []) {
+      if (m.direcao !== "recebida") break;
+      novas.push(String(m.mensagem || ""));
+    }
+    if (novas.length && novas.every((t) => ehMensagemAutomatica(t))) {
+      await p.log("entrada", "mensagem_automatica_sem_resposta");
+      return { ok: true, decisao: "mensagem_automatica" };
+    }
   }
 
   // 2) humano_assumiu
