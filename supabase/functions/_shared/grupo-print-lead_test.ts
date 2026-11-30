@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { filaComItem, interesseDoPrint, leadDoPrint, nomeDoCard, nomeDoPrint, telefoneDoPrint, textoRecadoPrint } from "./grupo-print-lead.ts";
+import { filaComItem, interesseDoPrint, leadDoContato, leadsDoPrint, nomeDoCard, nomeDoPrint, telefoneDoPrint, textoRecadoPrint } from "./grupo-print-lead.ts";
 
 Deno.test("telefoneDoPrint: celular brasileiro completo", () => {
   assertEquals(telefoneDoPrint("+55 11 97984-0117"), "5511979840117");
@@ -31,23 +31,43 @@ Deno.test("interesseDoPrint: curto e seguro", () => {
   assertEquals(interesseDoPrint("x".repeat(80)), null);
 });
 
-Deno.test("leadDoPrint: so conversa de lead com telefone legivel", () => {
-  assertEquals(leadDoPrint({ conversa_de_lead: false, telefone: "+55 11 97984-0117" }), null);
-  assertEquals(leadDoPrint({ conversa_de_lead: true, telefone: null }), null);
-  assertEquals(leadDoPrint(null), null);
-  const l = leadDoPrint({
-    conversa_de_lead: true, telefone: "+55 11 99345-0283", nome_perfil: "PAULA 💗",
+Deno.test("leadDoContato: so lead com telefone legivel", () => {
+  assertEquals(leadDoContato({ parece_lead: false, telefone: "+55 11 97984-0117" }), null);
+  assertEquals(leadDoContato({ parece_lead: true, telefone: null }), null);
+  assertEquals(leadDoContato(null), null);
+  const l = leadDoContato({
+    parece_lead: true, telefone: "+55 11 99345-0283", nome_perfil: "PAULA 💗",
     lead_escreveu: true, interesse: "fazer uma avaliação nutrológica", origem: "instagram",
   });
   assertEquals(l, { telefone: "5511993450283", nome: "Paula", interesse: "fazer uma avaliação nutrológica", origem: "instagram" });
 });
 
-Deno.test("leadDoPrint: sem mensagem do lead, interesse fica de fora", () => {
-  const l = leadDoPrint({
-    conversa_de_lead: true, telefone: "+55 11 97984-0117", nome_perfil: "Elza Irene",
+Deno.test("leadDoContato: mensagem cortada, interesse fica de fora", () => {
+  const l = leadDoContato({
+    parece_lead: true, telefone: "+55 11 97984-0117", nome_perfil: "Elza Irene",
     lead_escreveu: false, interesse: "emagrecer", origem: "facebook",
   });
   assertEquals(l?.interesse, null);
+});
+
+Deno.test("leadsDoPrint: lista de conversas, sem repetir e sem grupo", () => {
+  const r = leadsDoPrint({
+    tipo_print: "lista_conversas",
+    contatos: [
+      { telefone: "+55 11 95219-6048", nome_perfil: null, parece_lead: true, lead_escreveu: false, interesse: null, origem: "anuncio" },
+      { telefone: null, nome_perfil: "3º Congresso", parece_lead: false, lead_escreveu: false, interesse: null, origem: null },
+      { telefone: "+55 11 94452-7597", nome_perfil: null, parece_lead: true, lead_escreveu: false, interesse: null, origem: "anuncio" },
+      { telefone: "+55 11 95219-6048", nome_perfil: null, parece_lead: true, lead_escreveu: false, interesse: null, origem: "anuncio" },
+    ],
+  });
+  assertEquals(r.tipo, "lista_conversas");
+  assertEquals(r.leads.map((x) => x.telefone), ["5511952196048", "5511944527597"]);
+  assertEquals(r.ignorados, 2);
+});
+
+Deno.test("leadsDoPrint: outro tipo ou leitura vazia nao gera lead", () => {
+  assertEquals(leadsDoPrint({ tipo_print: "outro", contatos: [{ telefone: "+55 11 95219-6048", parece_lead: true } as any] }).leads.length, 0);
+  assertEquals(leadsDoPrint(null).tipo, "outro");
 });
 
 Deno.test("textoRecadoPrint: com interesse", () => {

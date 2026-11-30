@@ -115,7 +115,7 @@ import {
 import { textoAlertaReclamacao } from "../_shared/reclamacao.ts";
 import { decidirGrupo, ehEventoGrupoZapi, extrairMensagemGrupo, type GrupoLido } from "../_shared/grupo-leitura.ts";
 import {
-  CHAVE_PRINT_LEAD_LIGADO, ETAPA_PRINT_LEAD, FERRAMENTA_PRINT, filaComItem, type LeituraPrint, leadDoPrint, nomeDoCard, SISTEMA_PRINT,
+  CHAVE_PRINT_LEAD_LIGADO, ETAPA_PRINT_LEAD, FERRAMENTA_PRINT, filaComItem, type LeadDoPrint, type LeituraPrint, leadsDoPrint, nomeDoCard, SISTEMA_PRINT,
   textoRecadoPrint,
 } from "../_shared/grupo-print-lead.ts";
 
@@ -1997,7 +1997,7 @@ async function lerPrintComClaude(apiKey: string, modelo: string, bytes: ArrayBuf
       headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
         model: modelo,
-        max_tokens: 600,
+        max_tokens: 2000,
         system: SISTEMA_PRINT,
         tools: [FERRAMENTA_PRINT],
         // tool_choice "tool"/"any" nao e aceito pelo modelo atual (400 em 29/11/2026):
@@ -2084,11 +2084,11 @@ async function processarPrintLead(
     await logPrint(sb, "leitura_falhou", { message_id: msg.messageId });
     return;
   }
-  const lead = leadDoPrint(leitura);
-  if (!lead) {
-    await logPrint(sb, "nao_e_lead", {
-      message_id: msg.messageId, conversa_de_lead: leitura.conversa_de_lead === true, telefone_lido: !!leitura.telefone,
-    });
+  const r = leadsDoPrint(leitura);
+  if (r.tipo === "outro" || (r.tipo === "conversa" && !r.leads.length)) {
+    // Imagem que nao e print de conversa, ou conversa sem telefone legivel: sem ✅,
+    // para o time ver que ficou de fora.
+    await logPrint(sb, "nao_e_lead", { message_id: msg.messageId, tipo: r.tipo, contatos: Array.isArray(leitura.contatos) ? leitura.contatos.length : 0 });
     return;
   }
 
@@ -2098,11 +2098,6 @@ async function processarPrintLead(
     console.error(LOGP, "vendedores ilegiveis:", errV);
     return;
   }
-  if (numerosDaCasa.has(lead.telefone)) {
-    await logPrint(sb, "numero_da_casa", { message_id: msg.messageId });
-    return;
-  }
-
   // Numero da clinica na Z-API: dono do card e canal do recado.
   const { data: linhas, error: errLinha } = await sb.from("vendedores_whatsapp").select("vendedor_id, vendedor_nome, funil_id")
     .eq("ativo", true).eq("provedor", "zapi").not("zapi_instancia", "is", null).order("created_at", { ascending: true }).limit(1);
@@ -2112,17 +2107,39 @@ async function processarPrintLead(
     return;
   }
 
+  const contagem: Record<string, number> = {};
+  for (const lead of r.leads) {
+    const res = await tratarLeadDoPrint(sb, msg, lead, linha);
+    contagem[res] = (contagem[res] || 0) + 1;
+  }
+  await logPrint(sb, "print_lido", { message_id: msg.messageId, tipo: r.tipo, ignorados: r.ignorados, ...contagem });
+
+  // Print olhado e nada a mandar (todos ja no CRM / da casa, ou lista sem lead):
+  // ✅ agora (pedido do Fabio, 30/11/2026). Com recado na fila, o ✅ sai depois
+  // do envio (ic-ia-pre-atendimento). Com erro, sem ✅.
+  if (!contagem.na_fila && !contagem.erro) reagirComoPessoa(sb, msg.grupoId, msg.messageId, { reagir: true, responder: null });
+}
+
+// Um lead lido no print: confere casa e CRM, cria o card e poe o recado na fila.
+async function tratarLeadDoPrint(
+  sb: Supa, msg: { grupoId: string; messageId: string }, lead: LeadDoPrint,
+  linha: { vendedor_id: string; vendedor_nome?: string | null; funil_id?: string | null },
+): Promise<"na_fila" | "ja_no_crm" | "numero_da_casa" | "erro"> {
+  if (numerosDaCasa.has(lead.telefone)) {
+    await logPrint(sb, "numero_da_casa", { message_id: msg.messageId });
+    return "numero_da_casa";
+  }
   // Ja esta no CRM (qualquer funil, inclusive apagado)? Nao cria nem manda nada.
   const norm = normalizarBR(lead.telefone);
   const { data: existentes, error: errEx } = await sb.from("clientes_crm").select("id")
     .eq("telefone_norm", norm).is("mesclado_para", null).limit(1);
   if (errEx) {
     console.error(LOGP, "busca do card falhou:", errEx.message);
-    return;
+    return "erro";
   }
   if (existentes && (existentes as any[]).length) {
     await logPrint(sb, "ja_no_crm", { message_id: msg.messageId }, String((existentes as any[])[0].id));
-    return;
+    return "ja_no_crm";
   }
 
   const agoraIso = new Date().toISOString();
@@ -2144,8 +2161,9 @@ async function processarPrintLead(
   const { data: novo, error: errIns } = await sb.from("clientes_crm").insert(insert).select("id").single();
   if (errIns || !novo) {
     console.error(LOGP, "card nao criado:", errIns?.message);
-    await logPrint(sb, ehColisaoUnicidade(errIns) ? "ja_no_crm" : "card_nao_criado", { message_id: msg.messageId });
-    return;
+    const colisao = ehColisaoUnicidade(errIns);
+    await logPrint(sb, colisao ? "ja_no_crm" : "card_nao_criado", { message_id: msg.messageId });
+    return colisao ? "ja_no_crm" : "erro";
   }
   const cardId = String((novo as any).id);
   const { error: errHist } = await sb.from("crm_historico").insert({
@@ -2159,10 +2177,11 @@ async function processarPrintLead(
   if (erroFila) {
     console.error(LOGP, "recado nao entrou na fila:", erroFila);
     await logPrint(sb, "fila_falhou", { message_id: msg.messageId, erro: erroFila }, cardId);
-    return;
+    return "erro";
   }
   await logPrint(sb, "na_fila", { message_id: msg.messageId, com_interesse: !!lead.interesse, origem: lead.origem }, cardId);
   console.log(LOGP, "lead do print: card criado e recado na fila", cardId);
+  return "na_fila";
 }
 
 // -------------------------------------------------------------------
