@@ -21,7 +21,7 @@ const RECEPCAO = { admin: false, permitidas: ['view-leads', 'view-crm', 'view-us
 const VAZIO = { admin: false, permitidas: [] };
 
 // ---- ordem do menu do computador (fonte da barra e da folha)
-igual('ordem do menu lateral', ids(M.ITENS), ['leads', 'acoes-dia', 'crm', 'agendamentos', 'whatsapp', 'usuarios', 'permissoes', 'redistribuir-leads', 'audit-log', 'meu-perfil']);
+igual('ordem do menu lateral', ids(M.ITENS), ['painel', 'leads', 'acoes-dia', 'crm', 'agendamentos', 'whatsapp', 'usuarios', 'permissoes', 'redistribuir-leads', 'audit-log', 'meu-perfil']);
 
 // ---- barra: ordem aprovada e sem buraco
 igual('barra do admin na ordem aprovada', ids(M.itensBarra(ADMIN)), ['crm', 'leads', 'acoes-dia', 'agendamentos']);
@@ -39,10 +39,24 @@ igual('mais da recepção: usuários, perfil e sair', ids(M.itensMais(RECEPCAO))
 igual('mais com permissões vazias: perfil e sair', ids(M.itensMais(VAZIO)), ['meu-perfil', 'sair']);
 igual('mais sem login fica vazio', ids(M.itensMais(null)), []);
 igual('nenhum item fica na barra e no mais ao mesmo tempo', ids(M.itensMais(ADMIN)).filter((id) => M.BARRA.includes(id)), []);
-igual('barra + mais = todo o menu visível + sair (admin)', [...ids(M.itensBarra(ADMIN)), ...ids(M.itensMais(ADMIN))].sort(), [...ids(M.ITENS), 'sair'].sort());
+igual('barra + mais = todo o menu visível + sair (admin)', [...ids(M.itensBarra(ADMIN)), ...ids(M.itensMais(ADMIN))].sort(), [...ids(M.itensVisiveis(ADMIN)), 'sair'].sort());
 
 // ---- regra de acesso igual à do menu lateral
-igual('admin vê tudo', ids(M.itensVisiveis(ADMIN)), ids(M.ITENS));
+igual('admin vê tudo, menos o Painel Geral', ids(M.itensVisiveis(ADMIN)), ids(M.ITENS).filter((id) => id !== 'painel'));
+
+// ---- Painel Geral: acesso por pessoa, não por perfil
+const ADMIN_PAINEL = { admin: true, painel: true };
+const PRESIDENTE = { admin: false, painel: true, permitidas: ['view-crm', 'view-leads', 'view-agendamentos'] };
+igual('admin sem liberação não vê o painel', M.podeVerTela('view-painel', ADMIN), false);
+igual('admin liberado vê o painel', M.podeVerTela('view-painel', ADMIN_PAINEL), true);
+igual('não admin liberado vê o painel', M.podeVerTela('view-painel', PRESIDENTE), true);
+igual('atendente sem liberação não vê o painel', M.podeVerTela('view-painel', ATENDENTE), false);
+igual('painel "truthy" não libera (só true)', M.podeVerTela('view-painel', { admin: true, painel: 'sim' }), false);
+igual('barra de quem tem painel: Painel primeiro', ids(M.itensBarra(ADMIN_PAINEL)), ['painel', 'crm', 'leads', 'agendamentos']);
+igual('barra do presidente', ids(M.itensBarra(PRESIDENTE)), ['painel', 'crm', 'leads', 'agendamentos']);
+igual('Ações do Dia vai para o Mais de quem tem painel', ids(M.itensMais(ADMIN_PAINEL)).includes('acoes-dia'), true);
+igual('barra + mais = todo o menu + sair (admin com painel)', [...ids(M.itensBarra(ADMIN_PAINEL)), ...ids(M.itensMais(ADMIN_PAINEL))].sort(), [...ids(M.ITENS), 'sair'].sort());
+igual('painel acende o próprio item', M.itemAtivo('view-painel'), 'painel');
 igual('meu perfil aparece sempre', M.podeVerTela('view-meu-perfil', ATENDENTE), true);
 igual('whatsapp fora da lista não aparece', M.podeVerTela('view-whatsapp', ATENDENTE), false);
 igual('sem login não vê nada', M.podeVerTela('view-crm', null), false);
@@ -67,8 +81,8 @@ igual('mais apagado sem login', M.maisAtivo('view-usuarios', null), false);
 // ---- menu lateral gerado do mesmo módulo
 const lateral = M.htmlLateral();
 igual('lateral tem os ids de sempre', (lateral.match(/id="nav-[a-z-]+"/g) || []).map((s) => s.slice(8, -1)),
-    ['leads', 'acoes-dia', 'crm', 'agendamentos', 'whatsapp', 'usuarios', 'permissoes', 'redistribuir-leads', 'audit-log', 'meu-perfil']);
-igual('lateral tem os dois grupos', (lateral.match(/id="sg-[a-z]+"/g) || []), ['id="sg-vendas"', 'id="sg-sistema"']);
+    ['painel', 'leads', 'acoes-dia', 'crm', 'agendamentos', 'whatsapp', 'usuarios', 'permissoes', 'redistribuir-leads', 'audit-log', 'meu-perfil']);
+igual('lateral tem os três grupos', (lateral.match(/id="sg-[a-z]+"/g) || []), ['id="sg-visao"', 'id="sg-vendas"', 'id="sg-sistema"']);
 igual('lateral mantém a bolinha do WhatsApp', lateral.includes('id="ic-wa-bolinha"'), true);
 igual('lateral usa o nome completo do pipeline', lateral.includes('CRM / Pipeline'), true);
 

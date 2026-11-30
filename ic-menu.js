@@ -6,7 +6,9 @@
 //
 // Regra de acesso (a mesma que o menu lateral sempre usou em aplicarPermissoesSidebar):
 //   - sem usuário logado: nada aparece;
-//   - Admin: tudo aparece;
+//   - Painel Geral: só quem foi liberado (acesso.painel), seja Admin ou não. O acesso é por pessoa
+//     (tabela ic_painel_acesso, SQL 60), não por perfil;
+//   - Admin: tudo o mais aparece;
 //   - demais: só as telas da lista "permitidas" (pode_visualizar na tela Permissões ou, na falta,
 //     a lista do perfil); lista vazia vira ['view-dashboard', 'view-meu-perfil'];
 //   - Meu Perfil aparece sempre.
@@ -19,10 +21,14 @@
     // Ordem = ordem do menu do computador. "curto" é o nome na barra do celular.
     // "subtelas": telas que não estão no menu mas pertencem a este item (acendem o item).
     var GRUPOS = [
+        { id: 'sg-visao', rotulo: 'Visão geral' },
         { id: 'sg-vendas', rotulo: 'Atendimento' },
         { id: 'sg-sistema', rotulo: 'Sistema' }
     ];
     var ITENS = [
+        // Painel Geral: só para quem foi liberado na tela Usuários (podeVerTela abaixo).
+        { id: 'painel', grupo: 'sg-visao', view: 'view-painel', rotulo: 'Painel Geral', curto: 'Painel',
+          icone: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>' },
         { id: 'leads', grupo: 'sg-vendas', view: 'view-leads', rotulo: 'Leads', curto: 'Leads',
           subtelas: ['view-jornada-lead', 'view-analise-leads'],
           icone: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>' },
@@ -50,7 +56,10 @@
     ];
 
     // As 4 primeiras posições da barra do celular, na ordem aprovada. A 5ª é sempre "Mais".
+    // Quem tem o Painel Geral vê o Painel na 1ª posição; Ações do Dia vai para o "Mais".
     var BARRA = ['crm', 'leads', 'acoes-dia', 'agendamentos'];
+    var BARRA_PAINEL = ['painel', 'crm', 'leads', 'agendamentos'];
+    function barraDe(acesso) { return acesso && acesso.painel ? BARRA_PAINEL : BARRA; }
 
     // "Sair" não é tela: no computador fica no rodapé do menu; no celular, no fim da folha "Mais".
     var SAIR = { id: 'sair', acao: 'sair', rotulo: 'Sair', curto: 'Sair',
@@ -69,6 +78,7 @@
     // acesso: null (sem login) | { admin: true } | { admin: false, permitidas: ['view-...'] }
     function podeVerTela(viewId, acesso) {
         if (!acesso) return false;
+        if (viewId === 'view-painel') return acesso.painel === true;
         if (acesso.admin) return true;
         if (SEMPRE_VISIVEIS.indexOf(viewId) >= 0) return true;
         var permitidas = Array.isArray(acesso.permitidas) && acesso.permitidas.length ? acesso.permitidas : PERMITIDAS_PADRAO;
@@ -81,12 +91,13 @@
     }
     // Barra: só as telas fixas a que a pessoa tem acesso, na ordem aprovada. Sem acesso some (sem buraco).
     function itensBarra(acesso) {
-        return BARRA.map(porId).filter(function (it) { return podeVer(it, acesso); });
+        return barraDe(acesso).map(porId).filter(function (it) { return podeVer(it, acesso); });
     }
     // Folha "Mais": todo o resto do menu, na ordem do computador, e "Sair" no fim (só com login).
     function itensMais(acesso) {
         if (!acesso) return [];
-        return itensVisiveis(acesso).filter(function (it) { return BARRA.indexOf(it.id) < 0; }).concat([SAIR]);
+        var barra = barraDe(acesso);
+        return itensVisiveis(acesso).filter(function (it) { return barra.indexOf(it.id) < 0; }).concat([SAIR]);
     }
 
     // Item do menu dono da tela aberta (inclui subtelas). null se a tela não pertence a nenhum.
@@ -128,7 +139,7 @@
     }
 
     var api = {
-        GRUPOS: GRUPOS, ITENS: ITENS, BARRA: BARRA, SAIR: SAIR, ICONE_MAIS: ICONE_MAIS, ICONE_FECHAR: ICONE_FECHAR,
+        GRUPOS: GRUPOS, ITENS: ITENS, BARRA: BARRA, BARRA_PAINEL: BARRA_PAINEL, barraDe: barraDe, SAIR: SAIR, ICONE_MAIS: ICONE_MAIS, ICONE_FECHAR: ICONE_FECHAR,
         porId: porId, podeVerTela: podeVerTela, podeVer: podeVer,
         itensVisiveis: itensVisiveis, itensBarra: itensBarra, itensMais: itensMais,
         itemAtivo: itemAtivo, maisAtivo: maisAtivo, svg: svg, htmlLateral: htmlLateral

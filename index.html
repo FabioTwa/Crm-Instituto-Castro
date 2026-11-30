@@ -6320,6 +6320,9 @@
     <!-- Conteudo principal -->
     <main class="main-content">
 
+        <!-- ===== VIEW PAINEL GERAL (visão do presidente; montada por ic-painel.js) ===== -->
+        <div id="view-painel" class="view"><div id="painel-content"><div class="loading-container"><div class="loading-spinner"></div></div></div></div>
+
         <!-- ===== VIEW CRM PIPELINE ===== -->
         <div id="view-crm" class="view">
             <!-- Import CSV (toggle) -->
@@ -14962,11 +14965,16 @@ window._permissoesCache = null;
 window._perfilAtualCache = null;
 
 async function carregarPermissoesUsuario() {
+    window._icPainelAcesso = false;   // [ic] Painel Geral: por pessoa, lido do banco abaixo (SQL 60)
     if (!currentUser || !currentUser.email) {
         window._permissoesCache = {};
         window._perfilAtualCache = null;
         return;
     }
+    try {
+        var rPainel = await supabaseClient.rpc('ic_painel_tem_acesso');
+        window._icPainelAcesso = !rPainel.error && rPainel.data === true;
+    } catch (e) { window._icPainelAcesso = false; }
     var rUser = await supabaseClient.from('users').select('id, name, email, perfil, perfil_id').eq('email', currentUser.email).maybeSingle();
     if (!rUser.data) { window._permissoesCache = {}; window._perfilAtualCache = null; return; }
 
@@ -15018,6 +15026,8 @@ function obterFiltrosEscopo(telaChave) {
 }
 
 function podeAcao(telaChave, acao) {
+    // [ic] Painel Geral: só quem foi liberado na tela Usuários (inclusive Admin). O servidor confere de novo.
+    if (telaChave === 'view-painel') return acao === 'visualizar' && window._icPainelAcesso === true;
     // Admin é blindado por código (não só por config)
     if (window._perfilAtualCache && window._perfilAtualCache.is_admin) return true;
     var permsTela = (window._permissoesCache || {})[telaChave];
@@ -15096,7 +15106,17 @@ async function aplicarPermissoesSidebar() {
     if (typeof icBarraDefinirAcesso === 'function') icBarraDefinirAcesso(currentUser ? { admin: true } : null);
     var acesso = await icMenuCarregarAcesso();
     if (typeof icBarraDefinirAcesso === 'function') icBarraDefinirAcesso(acesso);
-    if (!acesso || acesso.admin) return;   // sem login: nada a esconder ainda; Admin: mostra tudo
+    // Painel Geral: grupo "Visão geral" só para quem foi liberado (vale também para Admin).
+    var temPainel = !!(acesso && acesso.painel);
+    var grupoVisao = document.getElementById('sg-visao');
+    if (grupoVisao) {
+        grupoVisao.style.display = temPainel ? '' : 'none';
+        var tituloVisao = grupoVisao.previousElementSibling;
+        if (tituloVisao && tituloVisao.classList.contains('sidebar-section')) tituloVisao.style.display = temPainel ? '' : 'none';
+        var divisorVisao = grupoVisao.nextElementSibling;
+        if (divisorVisao && divisorVisao.classList.contains('sidebar-divider')) divisorVisao.style.display = temPainel ? '' : 'none';
+    }
+    if (!acesso || acesso.admin) return;   // sem login: nada a esconder ainda; Admin: mostra tudo (menos o painel, acima)
 
     document.querySelectorAll('.sidebar-item').forEach(function(btn) {
         var onclick = btn.getAttribute('onclick') || '';
@@ -15129,6 +15149,11 @@ async function aplicarPermissoesSidebar() {
 // { admin: false, permitidas: [...] }. Mesma origem de sempre: matriz nova de permissões
 // (pode_visualizar) ou, na falta dela, a lista antiga do perfil (perfil_permissoes).
 async function icMenuCarregarAcesso() {
+    var acesso = await icMenuCarregarAcessoPerfil();
+    if (acesso) acesso.painel = window._icPainelAcesso === true;
+    return acesso;
+}
+async function icMenuCarregarAcessoPerfil() {
     if (!currentUser) return null;
 
     // Carregar permissões granulares (novo sistema)
@@ -17793,6 +17818,7 @@ function icTentarDeNovo() {
 <script src="ic-validacao.js"></script>
 <script src="encaixes-depois.js"></script>
 <script src="ic-extensoes.js"></script>
+<script src="ic-painel.js"></script>
 <script src="ic-barra.js"></script>
 </body>
 </html>
