@@ -384,6 +384,17 @@ class Pipeline {
     }
   }
 
+  // Sem a vez de enviar a tempo (varias conversas ao mesmo tempo): a resposta
+  // NAO se perde. O card entra no fim de crm_ia_config.responder_pendentes e o
+  // varredor responde de novo na proxima rodada livre (30/11/2026: a resposta da
+  // Maria sobre convenio ficou sem sair). Recado da fila nao volta (e aviso).
+  async semVez(etapa: string): Promise<void> {
+    await this.handoff("manual", "IA nao conseguiu a vez de enviar a resposta");
+    if (etapa === "recado_paciente" || !this.body.cliente_crm_id) return;
+    const ok = await reagendarResposta(this.sb, this.body.cliente_crm_id).catch(() => false);
+    await this.log("fila", ok ? "resposta_reagendada" : "reagendar_falhou");
+  }
+
   // Quando foi aberto o handoff pendente mais antigo que cala a IA (ou null).
   // So a recusa do consentimento cala (handoffCalaIA); os outros sao historico.
   async handoffPendenteDesde(): Promise<string | null> {
@@ -434,7 +445,7 @@ class Pipeline {
         if (!r.enviado && this.envioLigado && this.canal) break; // falhou: nao manda o resto fora de ordem
       }
     });
-    if (!teveVez) await this.handoff("manual", "IA nao conseguiu a vez de enviar a resposta");
+    if (!teveVez) await this.semVez(etapa);
     return primeiro || { enviado: false, log_id: null };
   }
 
@@ -472,7 +483,7 @@ class Pipeline {
     });
     const envio = caixa.r;
     if (!teveVez || !envio) {
-      await this.handoff("manual", "IA nao conseguiu a vez de enviar a resposta");
+      await this.semVez(etapa);
       return { enviado: false, log_id: null };
     }
     if (!envio.ok) {
@@ -1484,6 +1495,27 @@ async function avisarPedidoAgendamento(p: Pipeline, cfg: Record<string, string>,
   return ok;
 }
 
+// Poe o card no fim de responder_pendentes (sem repetir). Trava otimista: so
+// grava se a lista nao mudou desde a leitura; tenta ate 3 vezes.
+async function reagendarResposta(sb: SupabaseClient, clienteId: string): Promise<boolean> {
+  for (let i = 0; i < 3; i++) {
+    const { data: linha } = await sb.from("crm_ia_config").select("valor").eq("chave", "responder_pendentes").maybeSingle();
+    const atual = linha ? String((linha as any).valor ?? "") : null;
+    const ids = String(atual || "").split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+    if (ids.includes(clienteId)) return true;
+    const novo = [...ids, clienteId].join(",");
+    if (atual === null) {
+      const { error } = await sb.from("crm_ia_config").insert({ chave: "responder_pendentes", valor: novo });
+      if (!error) return true;
+      continue;
+    }
+    const { data: trava } = await sb.from("crm_ia_config").update({ valor: novo })
+      .eq("chave", "responder_pendentes").eq("valor", (linha as any).valor).select("chave");
+    if (trava && (trava as any[]).length) return true;
+  }
+  return false;
+}
+
 // Resposta aos atendimentos que ficaram sem resposta enquanto a Jully estava
 // pausada (pedido do Fabio, 20/11/2026). crm_ia_config.responder_pendentes =
 // ids de cards separados por virgula, na ordem de atendimento. A cada rodada do
@@ -1591,13 +1623,13 @@ async function enviarRecadoPara(sb: SupabaseClient, clienteId: string, texto: st
   }
   const partes = texto.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   let enviados = 0;
-  await p.comVez(async () => {
+  const teveVez = await p.comVez(async () => {
     for (const parte of partes) {
       const env = await p.enviar(parte, "recado_paciente", "enviado", { origem });
       if (env.enviado) enviados++;
     }
   });
-  return { ok: enviados === partes.length, card: clienteId, enviados, partes: partes.length };
+  return { ok: enviados === partes.length, card: clienteId, enviados, partes: partes.length, sem_vez: !teveVez };
 }
 
 // Fila de recados aprovados pelo Fabio (27/11/2026, aviso da troca de numero):
@@ -1633,6 +1665,16 @@ async function enviarFilaRecados(sb: SupabaseClient): Promise<Record<string, unk
   const intervaloMs = (Number.isFinite(n) ? Math.min(60, Math.max(1, n)) : 5) * 60000;
   const ultimo = Date.parse(cfg.recados_fila_ultimo || "");
   if (Number.isFinite(ultimo) && agora.getTime() - ultimo < intervaloMs) return { decisao: "aguardando_intervalo", faltam: fila.length };
+  // Paciente conversando tem prioridade sobre o recado (30/11/2026): se chegou
+  // mensagem de lead nos ultimos 3 min, ou ha resposta reagendada esperando, o
+  // recado espera a proxima rodada (a fila nao anda, nada se perde).
+  const { data: pend } = await sb.from("crm_ia_config").select("valor").eq("chave", "responder_pendentes").maybeSingle();
+  if (String((pend as any)?.valor ?? "").trim()) return { decisao: "aguardando_respostas_pendentes", faltam: fila.length };
+  const desde = new Date(agora.getTime() - 180000).toISOString();
+  const { data: recentes, error: errRec } = await sb.from("crm_conversas").select("id")
+    .eq("direcao", "recebida").gte("criada_em", desde).limit(1);
+  if (errRec) return { decisao: "erro_leitura_conversas", faltam: fila.length };
+  if ((recentes as any[])?.length) return { decisao: "conversa_em_andamento", faltam: fila.length };
   const [item, ...resto] = fila;
   // Trava: so quem trocar a fila exatamente como leu envia o item.
   const { data: trava } = await sb.from("crm_ia_config")
@@ -1645,11 +1687,40 @@ async function enviarFilaRecados(sb: SupabaseClient): Promise<Record<string, unk
   const texto = String(item?.texto || "").trim();
   if (!/^[0-9a-f-]{36}$/i.test(clienteId) || !texto) return { ok: false, erro: "item_invalido", faltam: resto.length };
   const r = await enviarRecadoPara(sb, clienteId, texto, "recado_fila");
+  if ((r as any).sem_vez && !(r as any).enviados) {
+    // Sem a vez e nada enviado (30/11/2026: o recado da Claudia se perdeu): o
+    // item volta para o INICIO da fila e sai na proxima rodada livre.
+    const devolvido = await devolverRecado(sb, item).catch(() => false);
+    return { ...r, devolvido, faltam: resto.length + (devolvido ? 1 : 0) };
+  }
   let reagiu: boolean | undefined;
   const grupo = String(item?.grupo || "").trim();
   const grupoMsg = String(item?.grupo_msg || "").trim();
   if (r.ok && grupo.endsWith("-group") && grupoMsg) reagiu = await reagirNoGrupo(sb, grupo, grupoMsg);
   return { ...r, faltam: resto.length, ...(reagiu === undefined ? {} : { reagiu }) };
+}
+
+// Devolve um item ao inicio de recados_fila (trava otimista, ate 3 tentativas).
+async function devolverRecado(sb: SupabaseClient, item: unknown): Promise<boolean> {
+  for (let i = 0; i < 3; i++) {
+    const { data: linha } = await sb.from("crm_ia_config").select("valor").eq("chave", "recados_fila").maybeSingle();
+    if (!linha) return false;
+    const bruto = String((linha as any).valor ?? "").trim();
+    let fila: unknown[] = [];
+    if (bruto) {
+      try {
+        const v = JSON.parse(bruto);
+        if (!Array.isArray(v)) return false;
+        fila = v;
+      } catch (_e) {
+        return false;
+      }
+    }
+    const { data: trava } = await sb.from("crm_ia_config").update({ valor: JSON.stringify([item, ...fila]) })
+      .eq("chave", "recados_fila").eq("valor", (linha as any).valor).select("chave");
+    if (trava && (trava as any[]).length) return true;
+  }
+  return false;
 }
 
 // ✅ no print do grupo depois que o recado saiu (pedido do Fabio, 29/11/2026).
