@@ -113,6 +113,7 @@ import {
   respostaSemNome, respostaSimNao, textoPerguntaCandidato,
 } from "../_shared/grupo-pendencias.ts";
 import { textoAlertaReclamacao } from "../_shared/reclamacao.ts";
+import { ehMensagemAutomatica } from "../_shared/mensagem-automatica.ts";
 import { decidirGrupo, ehEventoGrupoZapi, extrairMensagemGrupo, type GrupoLido } from "../_shared/grupo-leitura.ts";
 import {
   CHAVE_PRINT_LEAD_LIGADO, ETAPA_PRINT_LEAD, FERRAMENTA_PRINT, filaComItem, type LeadDoPrint, type LeituraPrint, leadsDoPrint, nomeDoCard, SISTEMA_PRINT,
@@ -1084,6 +1085,22 @@ async function processarMensagem(
     }
   }
 
+  // Mensagem automatica de sistema (codigo do Facebook, Google, banco...): nao e
+  // lead. Sem card ou com card apagado, nao cria nem reativa: so registra e sai.
+  // Com card ativo, a mensagem e gravada, mas a Jully nao e acionada (30/11/2026).
+  const automatica = !fromMe && ehMensagemAutomatica(mensagemFinal);
+  if (automatica && (!clienteExistente || clienteExistente.deleted_at)) {
+    console.log("[ic-meta-webhook] mensagem automatica ignorada (sem card ativo):", canonico.slice(-4));
+    const { error: errLog } = await supabase.from("ia_decisoes_log").insert({
+      cliente_crm_id: clienteExistente ? clienteExistente.id : null,
+      etapa_pipeline: "entrada",
+      decisao: "mensagem_automatica_ignorada",
+      detalhe: { final: canonico.slice(-4), card_apagado: !!clienteExistente, trecho: String(mensagemFinal).slice(0, 80).replace(/\d/g, "#") },
+    });
+    if (errLog) console.warn("[ic-meta-webhook] log da mensagem automatica falhou:", errLog.message);
+    return { ignored: "mensagem automatica" };
+  }
+
   // REGRA DE SEGURANCA: so cria card com telefone plausivel e NUNCA com identificador
   // estranho (LID). Desde 18/11/2026 vale tambem numero de fora do Brasil, com o codigo
   // do pais (pedido do Fabio: turista ou quem mora fora tambem marca consulta).
@@ -1443,7 +1460,14 @@ async function processarMensagem(
 
   // IC CRM: GANCHO DA IA. So mensagem RECEBIDA do lead (nao eco), com card, que
   // foi gravada agora. Dispara em segundo plano e nunca espera nem propaga erro.
-  if (!fromMe && clienteId && conversaGravada) {
+  if (!fromMe && clienteId && conversaGravada && automatica) {
+    console.log("[ic-meta-webhook] mensagem automatica gravada; Jully nao acionada:", clienteId);
+    const { error: errLog } = await supabase.from("ia_decisoes_log").insert({
+      cliente_crm_id: clienteId, etapa_pipeline: "entrada", decisao: "mensagem_automatica_sem_resposta",
+    });
+    if (errLog) console.warn("[ic-meta-webhook] log da mensagem automatica falhou:", errLog.message);
+  }
+  if (!fromMe && clienteId && conversaGravada && !automatica) {
     dispararIaPreAtendimento(supabase, {
       cliente_crm_id: clienteId,
       conversa_id: convNova && (convNova as any).id ? String((convNova as any).id) : null,
