@@ -989,7 +989,8 @@
     var ROTAS = {
         'pipeline': 'view-crm', 'leads': 'view-leads', 'acoes-do-dia': 'view-acoes-dia', 'agendamentos': 'view-agendamentos',
         'usuarios': 'view-usuarios', 'permissoes': 'view-permissoes', 'redistribuir': 'view-redistribuir-leads',
-        'funis': 'view-pipelines', 'historico': 'view-audit-log', 'perfil': 'view-meu-perfil', 'whatsapp': 'view-whatsapp'
+        'funis': 'view-pipelines', 'historico': 'view-audit-log', 'perfil': 'view-meu-perfil', 'whatsapp': 'view-whatsapp',
+        'painel': 'view-painel'
     };
     var VIEW_PARA_ROTA = {};
     Object.keys(ROTAS).forEach(function (k) { VIEW_PARA_ROTA[ROTAS[k]] = k; });
@@ -1122,6 +1123,12 @@
                 if (p.view === 'view-leads') window._icAncoraPendente = sub;
                 showView(p.view);
             } finally { _roteando = false; }
+            return;
+        }
+        // Tela inicial: quem tem o Painel Geral entra nele; os demais, no Pipeline.
+        if (p.tipo === 'vazio' && typeof podeVisualizar === 'function' && podeVisualizar('view-painel')) {
+            _roteando = true;
+            try { icGravarHash('#/painel', true); showView('view-painel'); } finally { _roteando = false; }
             return;
         }
         icRedirecionarPipeline(null);   // vazio ou inválida
