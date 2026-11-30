@@ -133,6 +133,7 @@ import {
 import { decidirEncerramento, ETAPA_ENCERRAMENTO, jaEncerrada, mensagensDaConversaAtual, minutosEncerramento } from "../_shared/ia-encerramento.ts";
 import { detectarAgendamento, detectarNegociacao, type EventoFunil } from "../_shared/funil-ia.ts";
 import { ehMensagemAutomatica } from "../_shared/mensagem-automatica.ts";
+import { motivoParaFicarQuieta, type MsgNova } from "../_shared/fim-de-conversa.ts";
 import {
   configRetomadaQueda,
   type ConfigRetomadaQueda,
@@ -756,18 +757,29 @@ async function rodarNaVez(
   {
     const { data: ult } = await sb
       .from("crm_conversas")
-      .select("direcao, mensagem")
+      .select("direcao, autor, mensagem, tipo")
       .eq("cliente_crm_id", body.cliente_crm_id)
       .order("criada_em", { ascending: false })
       .limit(10);
-    const novas: string[] = [];
+    const novas: MsgNova[] = [];
+    let ultimaDaJully: string | null = null;
     for (const m of (ult as any[]) || []) {
-      if (m.direcao !== "recebida") break;
-      novas.push(String(m.mensagem || ""));
+      if (m.direcao !== "recebida") {
+        if (m.autor === "ia") ultimaDaJully = String(m.mensagem || "");
+        break;
+      }
+      novas.push({ mensagem: String(m.mensagem || ""), tipo: m.tipo ?? null });
     }
-    if (novas.length && novas.every((t) => ehMensagemAutomatica(t))) {
+    if (novas.length && novas.every((m) => ehMensagemAutomatica(m.mensagem))) {
       await p.log("entrada", "mensagem_automatica_sem_resposta");
       return { ok: true, decisao: "mensagem_automatica" };
+    }
+    // Fim de conversa (30/11/2026): reacao, ou so agradecimento depois de a Jully
+    // ja ter se despedido, nao recebe resposta. A Jully nao insiste.
+    const quieta = motivoParaFicarQuieta(novas, ultimaDaJully);
+    if (quieta) {
+      await p.log("entrada", quieta === "reacao" ? "reacao_sem_resposta" : "despedida_sem_resposta");
+      return { ok: true, decisao: quieta === "reacao" ? "reacao" : "despedida" };
     }
   }
 

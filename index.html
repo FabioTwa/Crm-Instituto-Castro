@@ -8132,7 +8132,9 @@ function renderCRMCard(cl, etapaKey) {
     if (!icEtapaExiste(etapaKey)) h += '<span class="ic-badge ic-badge-alerta" title="A etapa deste card não existe mais no funil. Mova o card para uma etapa válida.">Etapa inválida — revisar</span>';
     h += '</div>';
     // [ic] prévia da última mensagem (carregada por icCarregarPreviasCards) + tempo relativo
-    if (cl.ic_ultima_msg) h += '<div class="ic-card-previa">' + escapeHtml(String(cl.ic_ultima_msg).slice(0, 140)) + '</div>';
+    // Do cache (ic-extensoes.js) quando o card é redesenhado: a prévia não pisca.
+    var icPrevia = cl.ic_ultima_msg || (window._icPreviaCache && window._icPreviaCache[cl.id]) || '';
+    if (icPrevia) h += '<div class="ic-card-previa">' + escapeHtml(String(icPrevia).slice(0, 140)) + '</div>';
     if (desc) h += '<div class="crm-card-desc">' + desc + '</div>';
 
     // Mostrar quanto falta para concluir (em vez do valor total da venda)
@@ -10409,6 +10411,7 @@ function crmHandleConversaInsert(row) {
     try {
         if (!row || !row.cliente_crm_id) return;
         var cid = String(row.cliente_crm_id);
+        if (row.exibicao && typeof window.icAtualizarPreviaCard === 'function') window.icAtualizarPreviaCard(cid, row.exibicao);
         if (window._crmConversaModalId && String(window._crmConversaModalId) === cid) {
             // Duas gavetas, o mesmo espelho: no modo conversa o corpo e
             // #crm-conv-body, na aba Conversa do painel e #icp-corpo. Sem a

@@ -304,26 +304,58 @@
     // Depois que o Kanban desenha, busca a última mensagem de cada card visível
     // (RPC ic_ultimas_mensagens, 20_ic_apoio_front.sql) e injeta a prévia.
     // Se a RPC não existir, não faz nada: o card continua sem a prévia.
+    // Cache das prévias por card (30/11/2026): o Kanban redesenha os cards a cada
+    // mensagem nova (realtime/recarga) e a prévia sumia até a consulta voltar,
+    // piscando. Agora renderCRMCard (index.html) já desenha a prévia do cache, e
+    // a consulta só atualiza o texto quando ele muda.
+    window._icPreviaCache = window._icPreviaCache || {};
+    function icPorPreviaNoCard(c, texto) {
+        var t = String(texto || '').slice(0, 140);
+        var el = c.querySelector('.ic-card-previa');
+        if (!t) return;
+        if (el) { if (el.textContent !== t) el.textContent = t; return; }
+        var badges = c.querySelector('.ic-card-badges');
+        if (!badges || !badges.parentNode) return;
+        el = document.createElement('div');
+        el.className = 'ic-card-previa';
+        el.textContent = t;
+        badges.parentNode.insertBefore(el, badges.nextSibling);
+    }
+    // Mensagem nova pelo realtime: atualiza cache e card visível na hora.
+    window.icAtualizarPreviaCard = function (clienteId, texto) {
+        if (!clienteId || !texto) return;
+        var id = String(clienteId);
+        window._icPreviaCache[id] = String(texto);
+        var c = document.querySelector('.crm-card-pro[data-id="' + id.replace(/"/g, '') + '"]');
+        if (c) icPorPreviaNoCard(c, texto);
+    };
+    var _icPreviaEmCurso = false, _icPreviaDeNovo = false;
     window.icCarregarPreviasCards = async function () {
+        if (_icPreviaEmCurso) { _icPreviaDeNovo = true; return; }
         var cards = Array.prototype.slice.call(document.querySelectorAll('.crm-card-pro[data-id]:not([data-ic-previa])'));
         if (!cards.length) return;
-        var ids = cards.map(function (c) { return c.getAttribute('data-id'); }).slice(0, 400);
-        var r;
-        try { r = await supabaseClient.rpc('ic_ultimas_mensagens', { p_ids: ids }); } catch (e) { return; }
-        if (!r || r.error || !r.data) return;
-        var mapa = {};
-        r.data.forEach(function (m) { mapa[m.cliente_crm_id] = m; });
+        // Do cache primeiro (sem esperar a rede): o card redesenhado não pisca.
         cards.forEach(function (c) {
             c.setAttribute('data-ic-previa', '1');
-            var m = mapa[c.getAttribute('data-id')];
-            if (!m || !m.exibicao) return;
-            if (c.querySelector('.ic-card-previa')) return;
-            var el = document.createElement('div');
-            el.className = 'ic-card-previa';
-            el.textContent = String(m.exibicao).slice(0, 140);
-            var badges = c.querySelector('.ic-card-badges');
-            if (badges && badges.parentNode) badges.parentNode.insertBefore(el, badges.nextSibling);
+            var cache = window._icPreviaCache[c.getAttribute('data-id')];
+            if (cache) icPorPreviaNoCard(c, cache);
         });
+        var ids = cards.map(function (c) { return c.getAttribute('data-id'); }).slice(0, 400);
+        _icPreviaEmCurso = true;
+        var r = null;
+        try { r = await supabaseClient.rpc('ic_ultimas_mensagens', { p_ids: ids }); } catch (e) { r = null; }
+        _icPreviaEmCurso = false;
+        if (r && !r.error && r.data) {
+            r.data.forEach(function (m) {
+                if (!m || !m.exibicao) return;
+                var id = String(m.cliente_crm_id);
+                window._icPreviaCache[id] = String(m.exibicao);
+                // O card pode ter sido redesenhado durante a consulta: busca o atual.
+                var c = document.querySelector('.crm-card-pro[data-id="' + id.replace(/"/g, '') + '"]');
+                if (c) icPorPreviaNoCard(c, m.exibicao);
+            });
+        }
+        if (_icPreviaDeNovo) { _icPreviaDeNovo = false; icCarregarPreviasCards(); }
     };
     // Observa o container do pipeline: toda vez que colunas/cards entram, carrega prévias
     // e checa o crachá. Debounce para não disparar a cada card do scroll infinito.
