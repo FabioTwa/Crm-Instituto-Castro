@@ -113,7 +113,7 @@
     };
 
     // Mensagens legíveis para os códigos de erro de ic-whatsapp-send
-    var IC_ERROS_ENVIO = { envio_desligado: 'O envio pelo CRM está desligado (em configuração).', fora_da_janela_24h: 'Fora da janela de 24h da Meta: use um modelo aprovado.', card_sem_numero: 'O card não tem número de WhatsApp.', card_sem_vendedor: 'O card não tem atendente responsável.', vendedor_sem_cloud_api: 'O número do atendente não está conectado ao WhatsApp do CRM.', usuario_inativo: 'Seu usuário está inativo.', usuario_nao_cadastrado: 'Seu usuário não está cadastrado no CRM.', meta_recusou: 'A Meta recusou o envio. Tente novamente.', zapi_recusou: 'A Z-API recusou o envio. Confira se a instância está conectada.', template_invalido: 'Modelo inválido ou não disponível para este número.', envio_nao_configurado: 'Credenciais do WhatsApp ainda não configuradas.', texto_invalido: 'Texto inválido (1 a 4096 caracteres).' };
+    var IC_ERROS_ENVIO = { envio_desligado: 'O envio pelo CRM está desligado (em configuração).', fora_da_janela_24h: 'Fora da janela de 24h da Meta: use um modelo aprovado.', card_sem_numero: 'O card não tem número de WhatsApp.', card_sem_vendedor: 'O card não tem atendente responsável.', vendedor_sem_cloud_api: 'O número do atendente não está conectado ao WhatsApp do CRM.', usuario_inativo: 'Seu usuário está inativo.', usuario_nao_cadastrado: 'Seu usuário não está cadastrado no CRM.', meta_recusou: 'A Meta recusou o envio. Tente novamente.', gupshup_recusou: 'O Gupshup recusou o envio. Tente novamente.', zapi_recusou: 'A Z-API recusou o envio. Confira se a instância está conectada.', template_invalido: 'Modelo inválido ou não disponível para este número.', envio_nao_configurado: 'Credenciais do WhatsApp ainda não configuradas.', texto_invalido: 'Texto inválido (1 a 4096 caracteres).' };
     window.icErroEnvioLegivel = function (codigo) { return codigo ? (IC_ERROS_ENVIO[codigo] || String(codigo)) : null; };
 
     // =====================================================================
@@ -1942,8 +1942,15 @@
         IC_CONEXAO.ultimo = d;
         icWaBolinha(d);
         var linhas = d.linhas || [];
+        // Números na API oficial (Gupshup/Meta): sem QR no CRM; a conexão é feita no painel do provedor.
+        var oficiais = d.oficial || [];
+        oficiais.forEach(function (o) {
+            var nomeProv = o.provedor === 'gupshup' ? 'Gupshup' : 'Meta';
+            html += '<div class="ic-wa-aviso info">Número ' + escapeHtml(o.numero ? icFormatarTelefoneBR(o.numero) : '—')
+                + ' ligado pela API oficial do WhatsApp (' + escapeHtml(nomeProv) + '). Não usa QR Code no CRM: a conexão fica no painel do ' + escapeHtml(nomeProv) + ' e o número continua no WhatsApp Business do celular.</div>';
+        });
         if (!linhas.length) {
-            c.innerHTML = html + '<div class="ic-wa-aviso info">Nenhum número Z-API ativo cadastrado.</div>';
+            c.innerHTML = html + (oficiais.length ? '' : '<div class="ic-wa-aviso info">Nenhum número de WhatsApp ativo cadastrado.</div>');
             return;
         }
         var caida = null;
