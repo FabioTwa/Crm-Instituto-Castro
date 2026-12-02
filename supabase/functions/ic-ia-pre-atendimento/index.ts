@@ -89,7 +89,10 @@ import { corsHeaders, erroGenerico, json } from "../_shared/http.ts";
 import { chamadaInternaValida, headersInternos, tokenDoHeader, usuarioAtivo } from "../_shared/auth.ts";
 import { iaConfig, icFlag } from "../_shared/flags.ts";
 import { canonicoTelefone, soDigitos, telefonePlausivel, variacoesTelefone } from "../_shared/telefone.ts";
-import { canalDaLinha, canalDoVendedor, type CanalEnvio, enviarTextoCanal, provedorDaLinha } from "../_shared/whatsapp-envio.ts";
+import {
+  canalDaLinha, canalDoVendedor, type CanalEnvio, enviarModeloCanal, enviarTextoCanal, type ModeloEnvio, provedorDaLinha,
+} from "../_shared/whatsapp-envio.ts";
+import { canalDaCasa, dentroDaJanela, enviarAvisoInterno } from "../_shared/aviso-interno.ts";
 import { type CanalZapi, type ChatZapi, chatsZapi, lerMensagemZapi, mensagensChatZapi, msLeitura, reagirMensagemZapi, segundosDigitando, statusZapi } from "../_shared/zapi.ts";
 import { detectarHandoff, handoffCalaIA, RESPOSTA_URGENCIA } from "../_shared/handoff-regras.ts";
 import { contextoReclamacao, detectarReclamacao, HORAS_ENTRE_ALERTAS } from "../_shared/reclamacao.ts";
@@ -475,6 +478,9 @@ class Pipeline {
     const caixa: { r: Awaited<ReturnType<typeof enviarTextoCanal>> | null } = { r: null };
     const teveVez = await this.comVez(async () => {
       const t0 = Date.now();
+      // API oficial (Gupshup/Meta) nao mostra "digitando...": espera o mesmo
+      // tempo antes de mandar, para o ritmo continuar humano.
+      if (canal && canal.provedor !== "zapi") await new Promise((r) => setTimeout(r, segundosDigitando(texto) * 1000));
       caixa.r = await enviarTextoCanal(canal, this.para, texto, LOG, { simularDigitacao: true });
       // A Z-API pode devolver antes de terminar o "digitando...": segura a vez
       // ate a mensagem sair, para nunca haver duas conversas digitando juntas.
@@ -716,9 +722,10 @@ async function esperarVez(sb: SupabaseClient, dono: string, cfg: Record<string, 
 }
 
 // Marca como lidas as mensagens do lead desde a ultima resposta e define o tempo
-// de leitura (msLeitura) antes do "digitando...". So na Z-API e com envio ligado.
+// de leitura (msLeitura) antes do "digitando...". So com envio ligado. Marcar
+// como lida so na Z-API; na API oficial fica so o tempo de leitura.
 async function marcarComoLidas(sb: SupabaseClient, p: Pipeline): Promise<void> {
-  if (!p.envioLigado || !p.canal || p.canal.provedor !== "zapi") return;
+  if (!p.envioLigado || !p.canal) return;
   const { data } = await sb
     .from("crm_conversas")
     .select("direcao, mensagem, zapi_message_id")
@@ -733,8 +740,10 @@ async function marcarComoLidas(sb: SupabaseClient, p: Pipeline): Promise<void> {
   if (!novas.length) return;
   const canal = p.canal;
   // Da mais antiga para a mais nova, no maximo 5 (a ultima marca o resto no aparelho).
-  for (const m of novas.slice(0, 5).reverse()) {
-    if (m.zapi_message_id) await lerMensagemZapi(canal, p.para, String(m.zapi_message_id), LOG);
+  if (canal.provedor === "zapi") {
+    for (const m of novas.slice(0, 5).reverse()) {
+      if (m.zapi_message_id) await lerMensagemZapi(canal, p.para, String(m.zapi_message_id), LOG);
+    }
   }
   const caracteres = novas.reduce((n, m) => n + String(m.mensagem || "").length, 0);
   p.digitarDepoisDe = Date.now() + msLeitura(caracteres);
@@ -1437,7 +1446,7 @@ async function encaminharCentral(p: Pipeline, cfg: Record<string, string>, input
   let algum = false;
   await p.comVez(async () => {
     for (const numero of numeros) {
-      const env = await enviarTextoCanal(canal, numero, texto, LOG);
+      const env = await enviarAvisoInterno(p.sb as any, canal, numero, texto, LOG);
       if (env.ok) algum = true;
       await p.log("tools", env.ok ? "central_encaminhado" : "central_falhou", { detalhe: { assunto, status: env.ok ? null : env.status } });
     }
@@ -1474,7 +1483,7 @@ async function avisarEquipeAgendamento(p: Pipeline, cfg: Record<string, string>,
   const canal = p.canal;
   await p.comVez(async () => {
     for (const numero of numeros) {
-      const env = await enviarTextoCanal(canal, numero, texto, LOG);
+      const env = await enviarAvisoInterno(p.sb as any, canal, numero, texto, LOG);
       await p.log("tools", env.ok ? "aviso_equipe_enviado" : "aviso_equipe_falhou", {
         detalhe: { agendamento_id: r.agendamento_id, status: env.ok ? null : env.status },
       });
@@ -1529,7 +1538,7 @@ async function avisarPedidoAgendamento(p: Pipeline, cfg: Record<string, string>,
   let ok = 0;
   await p.comVez(async () => {
     for (const numero of destinos) {
-      const env = await enviarTextoCanal(canal, numero, texto, LOG);
+      const env = await enviarAvisoInterno(p.sb as any, canal, numero, texto, LOG);
       if (env.ok) ok++;
       else await p.log("tools", "pedido_agendamento_falhou", { detalhe: { status: env.status } });
     }
@@ -1663,6 +1672,16 @@ async function enviarRecadoPara(sb: SupabaseClient, clienteId: string, texto: st
     const res = await canalDoVendedor(sb, String((card as any).vendedor_id));
     if (res.ok) p.canal = res.canal;
   }
+  // API oficial (Gupshup/Meta): texto livre so dentro de 24 h desde a ultima
+  // mensagem do paciente. Fora disso, so o modelo aprovado modelo_recado_paciente
+  // (variavel {{1}} = primeiro nome); sem ele, o recado nao sai.
+  if (p.envioLigado && p.canal && p.canal.provedor !== "zapi") {
+    const { data: ult } = await sb.from("crm_conversas").select("criada_em")
+      .eq("cliente_crm_id", clienteId).eq("direcao", "recebida").order("criada_em", { ascending: false }).limit(1);
+    if (!dentroDaJanela((ult as any[])?.[0]?.criada_em ?? null, new Date())) {
+      return await recadoPorModelo(p, cfg, String((card as any).nome || ""), origem);
+    }
+  }
   const partes = texto.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   let enviados = 0;
   const teveVez = await p.comVez(async () => {
@@ -1672,6 +1691,49 @@ async function enviarRecadoPara(sb: SupabaseClient, clienteId: string, texto: st
     }
   });
   return { ok: enviados === partes.length, card: clienteId, enviados, partes: partes.length, sem_vez: !teveVez };
+}
+
+// Recado fora da janela de 24 h na API oficial: modelo aprovado
+// (crm_ia_config.modelo_recado_paciente; Gupshup = ID do modelo, Meta = nome),
+// com o primeiro nome do paciente na variavel {{1}}. Grava no CRM como as
+// mensagens da IA.
+async function recadoPorModelo(p: Pipeline, cfg: Record<string, string>, nome: string, origem: string): Promise<Record<string, unknown>> {
+  const canal = p.canal!;
+  const modelo = String(cfg.modelo_recado_paciente || "").trim();
+  if (!modelo) {
+    await p.log("recado_paciente", "fora_da_janela_sem_modelo", { detalhe: { origem } });
+    return { ok: false, card: p.body.cliente_crm_id, erro: "fora_da_janela_24h" };
+  }
+  const primeiro = String(nome || "").trim().split(/\s+/)[0] || "tudo bem";
+  const t: ModeloEnvio = canal.provedor === "gupshup"
+    ? { id: modelo, params: [primeiro] }
+    : { name: modelo, language: "pt_BR", components: [{ type: "body", parameters: [{ type: "text", text: primeiro }] }] };
+  let r: Awaited<ReturnType<typeof enviarModeloCanal>> | null = null;
+  const teveVez = await p.comVez(async () => {
+    r = await enviarModeloCanal(canal, p.para, t, LOG);
+  });
+  const envio = r as Awaited<ReturnType<typeof enviarModeloCanal>> | null;
+  if (!teveVez || !envio || !envio.ok) {
+    await p.log("recado_paciente", "erro_envio", { detalhe: { origem, modelo, sem_vez: !teveVez, erro: envio && !envio.ok ? envio.mensagemMeta : null } });
+    return { ok: false, card: p.body.cliente_crm_id, erro: teveVez ? "modelo_recusado" : "sem_vez" };
+  }
+  const log_id = await p.log("recado_paciente", "enviado_modelo", { resposta_enviada: true, detalhe: { origem, modelo } });
+  const agoraIso = new Date().toISOString();
+  const { error } = await p.sb.from("crm_conversas").insert({
+    cliente_crm_id: p.body.cliente_crm_id,
+    vendedor_id: p.card?.vendedor_id ?? p.body.vendedor_id,
+    numero_lead: p.para,
+    direcao: "enviada",
+    autor: "ia",
+    mensagem: "[Modelo enviado] " + modelo,
+    tipo: "texto",
+    zapi_message_id: envio.wamid,
+    criada_em: agoraIso,
+    payload_raw: { ia: true, modelo_whatsapp: modelo, provedor: canal.provedor, decisao_log_id: log_id, origem },
+  });
+  if (error) console.error(LOG, "crm_conversas (modelo) recusou:", error.message);
+  await p.sb.from("clientes_crm").update({ ultima_mensagem_em: agoraIso, ultima_mensagem_direcao: "enviada" }).eq("id", p.body.cliente_crm_id);
+  return { ok: true, card: p.body.cliente_crm_id, enviados: 1, partes: 1, via: "modelo" };
 }
 
 // Fila de recados aprovados pelo Fabio (27/11/2026, aviso da troca de numero):
@@ -1766,15 +1828,18 @@ async function devolverRecado(sb: SupabaseClient, item: unknown): Promise<boolea
 }
 
 // ✅ no print do grupo depois que o recado saiu (pedido do Fabio, 29/11/2026).
-// Pelo numero da clinica na Z-API; falha so vira log.
+// Pelo numero da clinica; falha so vira log. Na API oficial (sem grupo e sem
+// reacao pela API) o print veio em particular: responde "✅" a quem mandou.
 async function reagirNoGrupo(sb: SupabaseClient, grupo: string, messageId: string): Promise<boolean> {
-  const { data, error } = await sb.from("vendedores_whatsapp").select("*")
-    .eq("ativo", true).eq("provedor", "zapi").not("zapi_instancia", "is", null).order("created_at", { ascending: true }).limit(1);
-  if (error) return false;
-  const res = canalDaLinha((data as any[])?.[0] || null, (n) => Deno.env.get(n));
-  if (!res.ok || res.canal.provedor !== "zapi") return false;
-  const canal: CanalZapi = { instancia: res.canal.instancia, token: res.canal.token, clientToken: res.canal.clientToken };
+  const casa = await canalDaCasa(sb as any, LOG);
+  if (!casa) return false;
   await new Promise((ok) => setTimeout(ok, 3000 + Math.floor(Math.random() * 5000)));
+  if (casa.provedor !== "zapi") {
+    if (/[-@]/.test(grupo)) return false; // id de grupo da Z-API: nao existe na API oficial
+    const r = await enviarAvisoInterno(sb as any, casa, grupo, "✅", LOG);
+    return r.ok;
+  }
+  const canal: CanalZapi = { instancia: casa.instancia, token: casa.token, clientToken: casa.clientToken };
   await lerMensagemZapi(canal, grupo, messageId, LOG);
   return await reagirMensagemZapi(canal, grupo, messageId, "✅", LOG);
 }
@@ -1839,7 +1904,7 @@ async function enviarTesteAviso(sb: SupabaseClient): Promise<Record<string, unkn
   });
   let enviados = 0;
   for (const numero of destinos) {
-    const env = await enviarTextoCanal(res.canal, numero, texto, LOG);
+    const env = await enviarAvisoInterno(sb as any, res.canal, numero, texto, LOG);
     if (env.ok) enviados++;
     else console.warn(LOG, "teste de aviso: envio recusado", env.status);
   }
@@ -2674,7 +2739,7 @@ async function avisarEquipeCancelamento(p: Pipeline, cfg: Record<string, string>
   const canal = p.canal;
   await p.comVez(async () => {
     for (const numero of numeros) {
-      const env = await enviarTextoCanal(canal, numero, texto, LOG);
+      const env = await enviarAvisoInterno(p.sb as any, canal, numero, texto, LOG);
       await p.log("tools", env.ok ? "aviso_cancelamento_enviado" : "aviso_cancelamento_falhou", {
         detalhe: { agendamento_id: r.agendamento_id, status: env.ok ? null : env.status },
       });

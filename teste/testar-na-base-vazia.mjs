@@ -538,6 +538,14 @@ x = await r(`update vendedores_whatsapp set provedor = 'zapi', zapi_instancia = 
 check('31: provedor zapi sem zapi_instancia e recusado', typeof x === 'string' && x.includes('vendedores_whatsapp_zapi_instancia_check'), x);
 x = await r(`update vendedores_whatsapp set provedor = 'outro'`);
 check('31: provedor fora da lista e recusado', typeof x === 'string' && x.includes('vendedores_whatsapp_provedor_check'), x);
+// 63: Gupshup de volta como provedor. Exige gupshup_app; entrada bruta aceita origem gupshup.
+x = await r(`update vendedores_whatsapp set provedor = 'gupshup', gupshup_app = null`);
+check('63: provedor gupshup sem gupshup_app e recusado', typeof x === 'string' && x.includes('vendedores_whatsapp_gupshup_app_check'), x);
+x = await r(`insert into crm_entrada_bruta (origem, envelope) values ('gupshup', '{}'::jsonb) returning id`);
+check('63: crm_entrada_bruta aceita origem gupshup', Array.isArray(x) && x.length === 1, x);
+x = await r(`insert into ic_whatsapp_janela (numero, ultima_recebida_em) values ('abc', now())`);
+check('63: janela recusa numero que nao e so digitos', typeof x === 'string' && x.includes('ic_whatsapp_janela_numero_check'), x);
+check('63: chaves dos modelos nascem vazias', (await r(`select count(*)::int n from crm_ia_config where chave in ('modelo_aviso_interno','modelo_recado_paciente') and valor = ''`))[0]?.n === 2);
 x = await r(`insert into crm_entrada_bruta (origem, envelope) values ('outro', '{}'::jsonb)`);
 check('crm_entrada_bruta recusa origem desconhecida', typeof x === 'string' && x.includes('crm_entrada_bruta_origem_check'), x);
 

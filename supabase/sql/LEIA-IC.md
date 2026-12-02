@@ -53,6 +53,7 @@ No Supabase, SQL Editor, um arquivo por vez:
 | `49_ic_whatsapp_numero_conectado.sql` | Troca de número do WhatsApp: `ic_whatsapp_registrar_estado` ganha `p_numero` (opcional). Quando outro celular lê o QR Code (ex.: chip de teste trocado pelo oficial), o `numero_whatsapp` do cadastro passa a ser o conectado e fica no Histórico (só 4 últimos dígitos). Backup em `bkp_20261105.vendedores_whatsapp_49`; rodar antes de publicar `ic-meta-webhook` e `ic-whatsapp-conexao` novos (sem ela eles gravam sem o número); rollback no rodapé | 48 |
 | `60_ic_painel_geral.sql` | Painel Geral (visão do presidente): tabela `ic_painel_acesso` (acesso por pessoa, não por perfil; nasce com dev@estudiowa.com.br), `ic_painel_tem_acesso()`, `ic_painel_usuarios()`, `ic_painel_definir_acesso(user_id, liberar)` (só Admin que já tem o acesso; ninguém retira o próprio; grava em `audit_log_critico`) e `ic_painel_geral(inicio, fim)` (indicadores em JSON; pessoas só como primeiro nome + final do telefone). Só aditiva; rodar ANTES de publicar o front com `ic-painel.js`; rollback no rodapé | 14, 17, 55, 58 |
 | `61_ic_primeira_resposta_jully.sql` | Preenche `clientes_crm.primeira_resposta_em` (só onde está vazia) com a 1ª mensagem enviada após a chegada do lead: a Jully não gravava esse campo e a tela Leads > Atendimento mostrava "Nunca respondidos 100%". Ids acertados em `bkp_20261130.ic_primeira_resposta_61`; rodar DEPOIS de publicar `ic-ia-pre-atendimento`; rollback no rodapé | 02 |
+| `63_ic_whatsapp_gupshup.sql` | Gupshup de volta como provedor (API oficial em coexistência, 02/12/2026): `vendedores_whatsapp.gupshup_app`/`gupshup_app_id`, `provedor` aceita `gupshup`, `crm_entrada_bruta` aceita origem `gupshup`; nenhum número muda sozinho; aditivo, rollback no rodapé | 31 |
 
 Depois do 13, inserir o primeiro usuario (criado antes no Supabase Auth, mesmo
 e-mail) e o numero de WhatsApp: o bloco comentado no fim do 13 mostra como.
@@ -79,7 +80,7 @@ e-mail) e o numero de WhatsApp: o bloco comentado no fim do 13 mostra como.
 ### Colunas novas em tabelas existentes
 `perfis_acesso.rotulo text`, `perfis_acesso.ve_dinheiro boolean` (13).
 `crm_funis.excluido_em timestamptz`, `crm_funis.excluido_por text` (21).
-`vendedores_whatsapp.provedor text` (`meta`/`zapi`) (31). Funil excluido tem `ativo = false` e `excluido_em` preenchido; as telas filtram por `excluido_em is null`.
+`vendedores_whatsapp.provedor text` (`meta`/`zapi`/`gupshup`) (31, 63). Funil excluido tem `ativo = false` e `excluido_em` preenchido; as telas filtram por `excluido_em is null`.
 
 ### Funcoes
 | funcao | retorno | quem chama | arquivo |

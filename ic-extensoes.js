@@ -113,7 +113,7 @@
     };
 
     // Mensagens legíveis para os códigos de erro de ic-whatsapp-send
-    var IC_ERROS_ENVIO = { envio_desligado: 'O envio pelo CRM está desligado (em configuração).', fora_da_janela_24h: 'Fora da janela de 24h da Meta: use um modelo aprovado.', card_sem_numero: 'O card não tem número de WhatsApp.', card_sem_vendedor: 'O card não tem atendente responsável.', vendedor_sem_cloud_api: 'O número do atendente não está conectado ao WhatsApp do CRM.', usuario_inativo: 'Seu usuário está inativo.', usuario_nao_cadastrado: 'Seu usuário não está cadastrado no CRM.', meta_recusou: 'A Meta recusou o envio. Tente novamente.', zapi_recusou: 'A Z-API recusou o envio. Confira se a instância está conectada.', template_invalido: 'Modelo inválido ou não disponível para este número.', envio_nao_configurado: 'Credenciais do WhatsApp ainda não configuradas.', texto_invalido: 'Texto inválido (1 a 4096 caracteres).' };
+    var IC_ERROS_ENVIO = { envio_desligado: 'O envio pelo CRM está desligado (em configuração).', fora_da_janela_24h: 'Fora da janela de 24h da Meta: use um modelo aprovado.', card_sem_numero: 'O card não tem número de WhatsApp.', card_sem_vendedor: 'O card não tem atendente responsável.', vendedor_sem_cloud_api: 'O número do atendente não está conectado ao WhatsApp do CRM.', usuario_inativo: 'Seu usuário está inativo.', usuario_nao_cadastrado: 'Seu usuário não está cadastrado no CRM.', meta_recusou: 'A Meta recusou o envio. Tente novamente.', gupshup_recusou: 'O Gupshup recusou o envio. Tente novamente.', zapi_recusou: 'A Z-API recusou o envio. Confira se a instância está conectada.', template_invalido: 'Modelo inválido ou não disponível para este número.', envio_nao_configurado: 'Credenciais do WhatsApp ainda não configuradas.', texto_invalido: 'Texto inválido (1 a 4096 caracteres).' };
     window.icErroEnvioLegivel = function (codigo) { return codigo ? (IC_ERROS_ENVIO[codigo] || String(codigo)) : null; };
 
     // =====================================================================
@@ -630,15 +630,20 @@
 
     function icAgendaItemHtml(a) {
         var st = a.status || 'pendente';
+        // Agendamento importado do Support Clinic (SQL 62): só leitura. Quem confirma,
+        // cancela ou marca falta é o próprio Support Clinic; a importação diária traz o novo status.
+        var doSC = a.origem === 'support_clinic';
         var h = '<div class="ic-agenda-item" data-id="' + a.id + '">';
         h += '<div><div class="ic-agenda-hora">' + icHoraBR(a.inicio) + '</div><div class="ic-agenda-sub">' + icHoraBR(a.fim) + '</div></div>';
         h += '<div><div class="ic-agenda-nome"><a href="#" onclick="openCRMDetalhe(\'' + a.cliente_crm_id + '\');return false;" style="color:inherit">' + escapeHtml(a.nome || 'Lead') + '</a>'
            + ' <span class="ic-badge ic-status-' + st + '">' + (IC_STATUS_AG[st] || st) + '</span>'
-           + (a.origem === 'ia' ? ' <span class="ic-badge ic-badge-ia" title="Proposto pela assistente virtual; confirmação é humana">Proposto pela IA</span>' : '') + '</div>';
+           + (a.origem === 'ia' ? ' <span class="ic-badge ic-badge-ia" title="Proposto pela assistente virtual; confirmação é humana">Proposto pela IA</span>' : '')
+           + (doSC ? ' <span class="ic-badge ic-badge-neutro" title="Importado do Support Clinic. Para mudar, altere no Support Clinic.">Support Clinic</span>' : '') + '</div>';
         h += '<div class="ic-agenda-sub">' + escapeHtml(a.titulo || '') + ' · ' + escapeHtml(icFormatarTelefoneBR(a.telefone || '')) + ' · ' + escapeHtml(a.responsavel_nome || 'Sem responsável')
            + (a.funil_nome ? ' · ' + escapeHtml(a.funil_nome) : '') + (a.etapa_label ? ' / ' + escapeHtml(a.etapa_label) : '') + '</div>';
-        h += '<div class="ic-agenda-sub">' + icSyncBadge(a) + (a.observacoes ? ' · ' + escapeHtml(String(a.observacoes).slice(0, 80)) : '') + '</div></div>';
+        h += '<div class="ic-agenda-sub">' + (doSC ? '' : icSyncBadge(a) + (a.observacoes ? ' · ' : '')) + (a.observacoes ? escapeHtml(String(a.observacoes).slice(0, 80)) : '') + '</div></div>';
         h += '<div class="ic-agenda-acoes">';
+        if (doSC) { h += '</div></div>'; return h; }
         if (st === 'pendente') h += '<button class="btn btn-sm btn-primary" onclick="icAgendamentoStatus(\'' + a.id + '\',\'confirmado\')">Confirmar</button>';
         if (st === 'confirmado') {
             h += '<button class="btn btn-sm btn-primary" onclick="icAgendamentoStatus(\'' + a.id + '\',\'realizado\')">Realizado</button>';
@@ -1937,8 +1942,15 @@
         IC_CONEXAO.ultimo = d;
         icWaBolinha(d);
         var linhas = d.linhas || [];
+        // Números na API oficial (Gupshup/Meta): sem QR no CRM; a conexão é feita no painel do provedor.
+        var oficiais = d.oficial || [];
+        oficiais.forEach(function (o) {
+            var nomeProv = o.provedor === 'gupshup' ? 'Gupshup' : 'Meta';
+            html += '<div class="ic-wa-aviso info">Número ' + escapeHtml(o.numero ? icFormatarTelefoneBR(o.numero) : '—')
+                + ' ligado pela API oficial do WhatsApp (' + escapeHtml(nomeProv) + '). Não usa QR Code no CRM: a conexão fica no painel do ' + escapeHtml(nomeProv) + ' e o número continua no WhatsApp Business do celular.</div>';
+        });
         if (!linhas.length) {
-            c.innerHTML = html + '<div class="ic-wa-aviso info">Nenhum número Z-API ativo cadastrado.</div>';
+            c.innerHTML = html + (oficiais.length ? '' : '<div class="ic-wa-aviso info">Nenhum número de WhatsApp ativo cadastrado.</div>');
             return;
         }
         var caida = null;

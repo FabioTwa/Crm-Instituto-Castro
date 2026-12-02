@@ -27,9 +27,28 @@
 //   GROQ_API_KEY        transcricao de audio (Whisper)
 //   IC_INTERNAL_SECRET  header x-ic-internal ao chamar ic-ia-pre-atendimento
 //
+//   GUPSHUP_WEBHOOK_TOKEN  segredo na URL do webhook do Gupshup (?token=...)
+//   GUPSHUP_API_KEY     baixar midia (audio) pelo Gupshup
 //   ZAPI_WEBHOOK_TOKEN  segredo na URL do webhook da Z-API (?token=...)
 //
 // Publicar: supabase functions deploy ic-meta-webhook --no-verify-jwt
+//
+// GUPSHUP (BSP, modo coexistencia) - 08/10/2026:
+// A mesma funcao recebe o webhook do Gupshup em
+//   .../functions/v1/ic-meta-webhook?provedor=gupshup&token=<GUPSHUP_WEBHOOK_TOKEN>
+// - O Gupshup nao documenta assinatura de webhook. A autenticidade e o token da
+//   URL, comparado em tempo constante. Sem o segredo configurado, tudo e recusado.
+// - Formato Gupshup (v2): convertido para o envelope da Meta em
+//   _shared/gupshup.ts (envelopeGupshup) e processado pelo MESMO caminho abaixo.
+//   O numero e achado por vendedores_whatsapp.gupshup_app (campo "app" do evento).
+// - Formato Meta (v3) e eventos de coexistencia (smb_message_echoes etc.): o
+//   Gupshup repassa o envelope da Meta como veio; o numero e achado por
+//   gupshup_app_id (gs_app_id), meta_phone_id ou gupshup_app.
+// - Midia: v2 traz link (baixado direto); v3 traz so o id (baixado em
+//   api.gupshup.io/sm/api/wamedia/{app}/{id} com GUPSHUP_API_KEY).
+// - O envelope gravado em crm_entrada_bruta (origem 'gupshup') ja e o
+//   convertido, com _ic_provedor e o evento original em _ic_original: o
+//   varredor reprocessa sem saber de Gupshup.
 //
 // Z-API (fase de treino da IA, NAO oficial) - 15/10/2026:
 //   .../functions/v1/ic-meta-webhook?provedor=zapi&token=<ZAPI_WEBHOOK_TOKEN>
@@ -40,8 +59,8 @@
 //   evento) ou pelo numero da casa (connectedPhone), so em linhas com
 //   provedor 'zapi'.
 // - Um numero tem UM provedor ativo: linha com provedor 'zapi' nao e achada
-//   pelo caminho da Meta (evita mensagem duplicada e a IA respondendo duas
-//   vezes se o webhook antigo continuar ligado).
+//   pelos caminhos da Meta e do Gupshup (evita mensagem duplicada e a IA
+//   respondendo duas vezes se o webhook antigo continuar ligado).
 // - Modelo (template) enviado por empresa (hydratedTemplate: banco, loja, a
 //   propria Z-API) e ignorado: nao vira card nem aciona a IA.
 //
@@ -104,10 +123,12 @@ import {
   baixarMidiaZapi, type CanalZapi, enviarTextoZapi, envelopeZapi, eventoConexaoZapi, lerMensagemZapi, reagirMensagemZapi,
   segundosDigitando, tokenWebhookZapiValido,
 } from "../_shared/zapi.ts";
-import { canalDaLinha } from "../_shared/whatsapp-envio.ts";
+import { baixarMidiaGupshup, envelopeGupshup, tokenWebhookValido } from "../_shared/gupshup.ts";
+import { type CanalEnvio, canalDaLinha } from "../_shared/whatsapp-envio.ts";
+import { canalDaCasa, enviarAvisoInterno, registrarRecebida, suportaGrupo } from "../_shared/aviso-interno.ts";
 import { destinosDoTime, numerosAviso } from "../_shared/aviso-agendamento.ts";
 import {
-  diaLocal, HORAS_ATE_COBRAR_PEDIDO, horaDoAvisoGrupo, interpretarRespostaGrupo, montarPendencias, numerosMarcados, type Pendencia, pausasHumanas,
+  AVULSA_SO_MARCACOES, diaLocal, HORAS_ATE_COBRAR_PEDIDO, horaDoAvisoGrupo, interpretarRespostaGrupo, montarPendencias, numerosMarcados, type Pendencia, pausasHumanas,
   temPalavraDeFeito, TEXTO_NAO_ACHEI, textoAvulsoGrupo, textoPendenciasGrupo, vagaDoAvisoTime,
   candidatoSemNome, lerEstadoPerguntas, MINUTOS_SEM_REPETIR_PEDIDO_NOME, perguntaValida, type PerguntaTime,
   respostaSemNome, respostaSimNao, textoPerguntaCandidato,
@@ -120,7 +141,7 @@ import {
   textoRecadoPrint,
 } from "../_shared/grupo-print-lead.ts";
 
-type Provedor = "meta" | "zapi";
+type Provedor = "meta" | "gupshup" | "zapi";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -188,7 +209,7 @@ async function registrarFalhaEntrada(
   },
 ): Promise<void> {
   const linha = {
-    origem: (dados.payload as any)?.fonte === "zapi" ? "zapi" : ORIGEM_FALHA,
+    origem: ["gupshup", "zapi"].includes((dados.payload as any)?.fonte) ? (dados.payload as any).fonte : ORIGEM_FALHA,
     etapa: dados.etapa,
     telefone: dados.telefone || null,
     funil_id: dados.funil_id || null,
@@ -514,8 +535,11 @@ async function baixarMidiaMeta(
 }
 
 // Escolhe de onde baixar o audio. Meta: pelo id na Graph API. Z-API: pelo link.
+// Gupshup: pelo link (formato v2) ou pelo id na API do Gupshup (formato
+// v3/coexistencia).
 async function baixarAudio(
   provedor: Provedor,
+  vendedor: VendedorWa,
   audio: any,
 ): Promise<{ bytes: ArrayBuffer; mimeType: string } | null> {
   if (provedor === "zapi") {
@@ -523,6 +547,16 @@ async function baixarAudio(
       url: audio && audio.url ? String(audio.url) : "",
       mimeType: audio && audio.mime_type ? String(audio.mime_type) : "",
       prefixoLog: "[ic-meta-webhook][zapi]",
+    });
+  }
+  if (provedor === "gupshup") {
+    return await baixarMidiaGupshup({
+      url: audio && audio.url ? String(audio.url) : "",
+      mediaId: audio && audio.id ? String(audio.id) : "",
+      app: vendedor.gupshup_app || "",
+      mimeType: audio && audio.mime_type ? String(audio.mime_type) : "",
+      apiKey: Deno.env.get("GUPSHUP_API_KEY") || "",
+      prefixoLog: "[ic-meta-webhook][gupshup]",
     });
   }
   return audio && audio.id ? await baixarMidiaMeta(String(audio.id)) : null;
@@ -745,6 +779,7 @@ type VendedorWa = {
   vendedor_nome: string | null;
   numero_whatsapp: string;
   funil_id: string | null;
+  gupshup_app?: string | null;
 };
 
 // CACHE EM ESCOPO DE MODULO. vendedores_whatsapp tem 3 linhas e muda quando se
@@ -753,6 +788,11 @@ type VendedorWa = {
 // estiver quente. TTL curto para cadastro novo aparecer sozinho.
 const VENDEDOR_TTL_MS = 5 * 60 * 1000;
 let vendedorCache = new Map<string, VendedorWa>();
+// Gupshup: por nome do app (minusculo), por id do app (gs_app_id) e pelo
+// numero da casa (canonico) dos numeros com provedor 'gupshup'.
+let vendedorPorGupshupApp = new Map<string, VendedorWa>();
+let vendedorPorGupshupAppId = new Map<string, VendedorWa>();
+let vendedorPorGupshupNumero = new Map<string, VendedorWa>();
 // Z-API: por instancia e pelo numero da casa, so linhas com provedor 'zapi'.
 let vendedorPorZapiInstancia = new Map<string, VendedorWa>();
 let vendedorPorZapiNumero = new Map<string, VendedorWa>();
@@ -764,12 +804,15 @@ let numerosDaCasa = new Set<string>();
 
 async function carregarVendedores(supabase: Supa): Promise<string | null> {
   // select("*") de proposito: sao poucas linhas e a coluna provedor decide
-  // o caminho.
+  // o caminho (gupshup_app e gupshup_app_id vem do SQL 63).
   const { data, error } = await supabase
     .from("vendedores_whatsapp")
     .select("*");
   if (error) return error.message || "erro desconhecido";
   const mapa = new Map<string, VendedorWa>();
+  const porApp = new Map<string, VendedorWa>();
+  const porAppId = new Map<string, VendedorWa>();
+  const porNumero = new Map<string, VendedorWa>();
   const porZapi = new Map<string, VendedorWa>();
   const porZapiNumero = new Map<string, VendedorWa>();
   const numeros = new Set<string>();
@@ -782,6 +825,7 @@ async function carregarVendedores(supabase: Supa): Promise<string | null> {
       vendedor_nome: r.vendedor_nome ?? null,
       numero_whatsapp: r.numero_whatsapp,
       funil_id: r.funil_id ?? null,
+      gupshup_app: r.gupshup_app ?? null,
     };
     // Um numero, um provedor ativo: a linha da Z-API so entra nos mapas dela.
     if (String(r.provedor || "") === "zapi") {
@@ -790,8 +834,14 @@ async function carregarVendedores(supabase: Supa): Promise<string | null> {
       continue;
     }
     if (r.meta_phone_id) mapa.set(String(r.meta_phone_id), v);
+    if (r.gupshup_app) porApp.set(String(r.gupshup_app).trim().toLowerCase(), v);
+    if (r.gupshup_app_id) porAppId.set(String(r.gupshup_app_id).trim(), v);
+    if (String(r.provedor || "") === "gupshup" && canon) porNumero.set(canon, v);
   }
   vendedorCache = mapa;
+  vendedorPorGupshupApp = porApp;
+  vendedorPorGupshupAppId = porAppId;
+  vendedorPorGupshupNumero = porNumero;
   vendedorPorZapiInstancia = porZapi;
   vendedorPorZapiNumero = porZapiNumero;
   // Quem recebe o aviso de agendamento da IA (SQL 37) e o call center do
@@ -823,6 +873,29 @@ async function acharVendedorPorPhoneId(
     if (erro && vendedorCache.size === 0) return { vendedor: null, erro };
   }
   return { vendedor: vendedorCache.get(phoneNumberId) || null, erro: null };
+}
+
+// Gupshup: tenta gs_app_id, depois phone_number_id da Meta (v3), depois o nome
+// do app (v2 so tem o nome), depois o numero da casa (display_phone_number do
+// v3), que ja esta em vendedores_whatsapp.numero_whatsapp. O formato Meta (v3)
+// NAO traz o nome do app: sem este ultimo passo, o numero so seria achado com
+// gupshup_app_id ou meta_phone_id preenchidos a mao.
+async function acharVendedorGupshup(
+  supabase: Supa,
+  ids: { appId: string; phoneNumberId: string; appName: string; numeroCasa: string },
+): Promise<{ vendedor: VendedorWa | null; erro: string | null }> {
+  const vazio = vendedorPorGupshupApp.size === 0 && vendedorPorGupshupAppId.size === 0 && vendedorCache.size === 0;
+  if (Date.now() - vendedorCacheEm > VENDEDOR_TTL_MS || vazio) {
+    const erro = await carregarVendedores(supabase);
+    const aindaVazio = vendedorPorGupshupApp.size === 0 && vendedorPorGupshupAppId.size === 0 && vendedorCache.size === 0;
+    if (erro && aindaVazio) return { vendedor: null, erro };
+  }
+  const v = (ids.appId && vendedorPorGupshupAppId.get(ids.appId)) ||
+    (ids.phoneNumberId && vendedorCache.get(ids.phoneNumberId)) ||
+    (ids.appName && vendedorPorGupshupApp.get(ids.appName.trim().toLowerCase())) ||
+    (ids.numeroCasa && vendedorPorGupshupNumero.get(canonicoTelefone(ids.numeroCasa))) ||
+    null;
+  return { vendedor: v, erro: null };
 }
 
 // Z-API: pela instancia do evento, depois pelo numero da casa (connectedPhone).
@@ -1040,7 +1113,7 @@ async function processarMensagem(
     if (!transcreverLigado) {
       console.log("[ic-meta-webhook] transcricao desligada por flag; audio gravado com placeholder");
     }
-    const arq = transcreverLigado ? await baixarAudio(provedor, m.audio || {}) : null;
+    const arq = transcreverLigado ? await baixarAudio(provedor, vendedor, m.audio || {}) : null;
     const transcricao = arq ? await transcreverAudioGroq(arq.bytes, arq.mimeType) : null;
     if (transcricao) {
       mensagemFinal = transcricao;
@@ -1058,12 +1131,24 @@ async function processarMensagem(
   if (!phoneEhLid && variantes.length === 0) return { ignored: "phone invalido" };
   // Numero que esta em vendedores_whatsapp e da casa, nao e lead. Vendedor
   // conversando com vendedor ja criou card no pipeline; nao repete.
+  // API oficial (Gupshup/Meta): guarda a ultima mensagem recebida de cada
+  // numero, para saber se ainda da para mandar texto livre (janela de 24 h).
+  if (!ehEco && canonico && provedor !== "zapi") await registrarRecebida(supabase, canonico);
   if (canonico && numerosDaCasa.has(canonico)) {
     console.log("[ic-meta-webhook] numero da casa, nao vira card:", canonico);
-    // Time de agendamento respondendo as pendencias pela conversa direta (SQL 54).
-    if (!ehEco && provedor === "zapi" && messageId && mensagemFinal) {
-      await processarRespostaTimeDireto(supabase, canonico, messageId, mensagemFinal)
-        .catch((e) => console.error("[ic-meta-webhook] resposta do time falhou:", e));
+    if (!ehEco && messageId) {
+      if (tipo === "imagem" && provedor !== "zapi") {
+        // Sem grupo na API oficial: o time manda o print do lead em particular.
+        await processarPrintLead(supabase, {
+          grupoId: canonico,
+          messageId,
+          baixar: () => baixarAudio(provedor, vendedor, m.image || {}),
+        }).catch((e) => console.error("[ic-meta-webhook] print do time falhou:", e));
+      } else if (mensagemFinal) {
+        // Time de agendamento respondendo as pendencias pela conversa direta (SQL 54).
+        await processarRespostaTimeDireto(supabase, canonico, messageId, mensagemFinal)
+          .catch((e) => console.error("[ic-meta-webhook] resposta do time falhou:", e));
+      }
     }
     return { ignored: "numero de vendedor" };
   }
@@ -1639,8 +1724,9 @@ async function marcarEntrada(
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  // Z-API tem porta propria (token na URL em vez da assinatura da Meta).
+  // Gupshup e Z-API tem porta propria (token na URL em vez da assinatura da Meta).
   const urlReq = new URL(req.url);
+  if (urlReq.searchParams.get("provedor") === "gupshup") return await entradaGupshup(req, urlReq);
   if (urlReq.searchParams.get("provedor") === "zapi") return await entradaZapi(req, urlReq);
   // (a) Verificacao de posse do endereco.
   if (req.method === "GET") return verificarWebhook(req);
@@ -1761,6 +1847,79 @@ Deno.serve(async (req: Request) => {
   }
   return json({ ok: true, ack: true, entrada: entradaId });
 });
+
+// -------------------------------------------------------------------
+// ENTRADA DO GUPSHUP
+//
+// Mesmas garantias da porta da Meta: envelope gravado em crm_entrada_bruta
+// ANTES do ack, ack imediato, processamento em segundo plano pelo mesmo
+// processarPayload, falha visivel para o varredor.
+//
+// Autenticidade: o Gupshup nao documenta assinatura de webhook. O que segura
+// e o segredo GUPSHUP_WEBHOOK_TOKEN na URL cadastrada no painel, comparado em
+// tempo constante. Token errado ou segredo ausente: 200 sem processar (nao
+// gravamos nada vindo de quem nao provou ser o Gupshup).
+// GET e POST vazio respondem 200: o painel testa a URL ao cadastrar.
+// -------------------------------------------------------------------
+async function entradaGupshup(req: Request, url: URL): Promise<Response> {
+  const LOGG = "[ic-meta-webhook][gupshup]";
+  const segredo = Deno.env.get("GUPSHUP_WEBHOOK_TOKEN") || "";
+  if (!segredo) {
+    console.error(LOGG, "GUPSHUP_WEBHOOK_TOKEN ausente; chamada recusada");
+    return json({ ok: true, ignored: "token nao configurado" });
+  }
+  if (!tokenWebhookValido(url.searchParams.get("token") || "", segredo)) {
+    console.warn(LOGG, "token invalido, payload descartado");
+    return json({ ok: true, ignored: "token invalido" });
+  }
+  if (req.method !== "POST") return json({ ok: true });
+
+  const URL_SB = Deno.env.get("SUPABASE_URL") || "";
+  const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!URL_SB || !SR) {
+    console.error(LOGG, "SUPABASE_URL/SERVICE_ROLE ausentes");
+    return json({ ok: true, error: "env missing" });
+  }
+
+  const texto = await req.text();
+  if (!texto.trim()) return json({ ok: true, ignored: "corpo vazio" });
+  let bruto: any = null;
+  try {
+    bruto = JSON.parse(texto);
+  } catch (_e) {
+    return json({ ok: true, ignored: "payload nao-json" });
+  }
+  const { envelope, tipo } = envelopeGupshup(bruto);
+  console.log(LOGG, "evento:", tipo, JSON.stringify(bruto).slice(0, 400));
+
+  const sbEntrada = createClient(URL_SB, SR, { auth: { persistSession: false } });
+  let entradaId: number | null = null;
+  try {
+    const { data: ent, error: errEnt } = await sbEntrada
+      .from("crm_entrada_bruta")
+      .insert({ origem: "gupshup", envelope })
+      .select("id")
+      .single();
+    if (errEnt) throw new Error(errEnt.message);
+    entradaId = ent && typeof ent.id === "number" ? ent.id : null;
+  } catch (e) {
+    // Mesmo desfecho da Meta: sem envelope gravado, erro para o provedor reenviar.
+    console.error(LOGG, "envelope cru NAO gravado:", e && (e as Error).message);
+    return json({ ok: false, error: "entrada nao gravada" }, 500);
+  }
+
+  const trabalho = processarPayload(URL_SB, SR, envelope)
+    .then(() => marcarEntrada(sbEntrada, entradaId, "processada", null))
+    .catch(async (e) => {
+      await marcarEntrada(sbEntrada, entradaId, "falhou", (e && (e as Error).message) || String(e));
+      console.error(LOGG, "erro pos-ack:", e);
+    });
+  const espera = (globalThis as any).EdgeRuntime?.waitUntil;
+  if (typeof espera === "function") {
+    espera.call((globalThis as any).EdgeRuntime, trabalho);
+  }
+  return json({ ok: true, ack: true, entrada: entradaId });
+}
 
 // -------------------------------------------------------------------
 // ENTRADA DA Z-API (fase de treino)
@@ -1975,7 +2134,11 @@ async function registrarGrupoLeitura(URL_SB: string, SR: string, bruto: any, LOG
 
   // Print de conversa de lead que caiu no numero antigo (29/11/2026).
   if (id && !m.deMim && m.tipo === "imagem" && m.midiaUrl) {
-    const trabalho = processarPrintLead(sb, { grupoId: m.grupoId, messageId: m.messageId, midiaUrl: m.midiaUrl, midiaMime: m.midiaMime })
+    const trabalho = processarPrintLead(sb, {
+      grupoId: m.grupoId,
+      messageId: m.messageId,
+      baixar: () => baixarMidiaZapi({ url: m.midiaUrl!, mimeType: m.midiaMime || "image/jpeg", prefixoLog: LOGP }),
+    })
       .catch((e) => console.error(LOGP, "erro ao ler print:", e));
     const espera = (globalThis as any).EdgeRuntime?.waitUntil;
     if (typeof espera === "function") espera.call((globalThis as any).EdgeRuntime, trabalho);
@@ -2079,7 +2242,8 @@ async function porNaFilaDeRecados(sb: Supa, item: { card: string; texto: string;
 }
 
 async function processarPrintLead(
-  sb: Supa, msg: { grupoId: string; messageId: string; midiaUrl: string; midiaMime: string | null },
+  sb: Supa,
+  msg: { grupoId: string; messageId: string; baixar: () => Promise<{ bytes: ArrayBuffer; mimeType: string } | null> },
 ): Promise<void> {
   const { data: cfgLinhas, error: errCfg } = await sb.from("crm_ia_config").select("chave, valor")
     .in("chave", [CHAVE_PRINT_LEAD_LIGADO, "modelo"]);
@@ -2097,7 +2261,7 @@ async function processarPrintLead(
     await logPrint(sb, "sem_chave_ia", { message_id: msg.messageId });
     return;
   }
-  const midia = await baixarMidiaZapi({ url: msg.midiaUrl, mimeType: msg.midiaMime || "image/jpeg", prefixoLog: LOGP });
+  const midia = await msg.baixar();
   if (!midia) {
     await logPrint(sb, "imagem_indisponivel", { message_id: msg.messageId });
     return;
@@ -2122,12 +2286,12 @@ async function processarPrintLead(
     console.error(LOGP, "vendedores ilegiveis:", errV);
     return;
   }
-  // Numero da clinica na Z-API: dono do card e canal do recado.
-  const { data: linhas, error: errLinha } = await sb.from("vendedores_whatsapp").select("vendedor_id, vendedor_nome, funil_id")
-    .eq("ativo", true).eq("provedor", "zapi").not("zapi_instancia", "is", null).order("created_at", { ascending: true }).limit(1);
-  const linha = (linhas as any[])?.[0];
+  // Numero da clinica (qualquer provedor com canal): dono do card e canal do recado.
+  const { data: linhas, error: errLinha } = await sb.from("vendedores_whatsapp").select("*")
+    .eq("ativo", true).order("created_at", { ascending: true });
+  const linha = ((linhas as any[]) || []).find((l) => canalDaLinha(l, (n) => Deno.env.get(n)).ok);
   if (errLinha || !linha) {
-    console.error(LOGP, "sem numero Z-API ativo:", errLinha?.message || "nenhuma linha");
+    console.error(LOGP, "sem numero ativo com canal:", errLinha?.message || "nenhuma linha");
     return;
   }
 
@@ -2169,7 +2333,7 @@ async function tratarLeadDoPrint(
   const agoraIso = new Date().toISOString();
   const etapa = await descobrirPrimeiraEtapa(sb, linha.funil_id ?? null);
   const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(new Date());
-  const obs = `Veio pelo número antigo (print enviado no grupo em ${dia}).` + (lead.interesse ? ` Interesse: ${lead.interesse}.` : "");
+  const obs = `Veio pelo número antigo (print enviado pela equipe em ${dia}).` + (lead.interesse ? ` Interesse: ${lead.interesse}.` : "");
   const insert: Record<string, unknown> = {
     nome: nomeDoCard(lead),
     telefone: lead.telefone,
@@ -2296,19 +2460,34 @@ async function grupoDasPendencias(sb: Supa): Promise<string | null> {
   return g && g.grupo_id ? String(g.grupo_id) : null;
 }
 
-async function canalZapiDoGrupo(sb: Supa): Promise<CanalZapi | null> {
-  const { data, error } = await sb.from("vendedores_whatsapp").select("*")
-    .eq("ativo", true).eq("provedor", "zapi").not("zapi_instancia", "is", null).order("created_at", { ascending: true }).limit(1);
-  if (error) {
-    console.error(LOGG, "numero ilegivel:", error.message);
-    return null;
+// Numero da clinica, por qualquer provedor (Z-API, Gupshup ou Meta).
+async function canalDoGrupo(sb: Supa): Promise<CanalEnvio | null> {
+  return await canalDaCasa(sb, LOGG);
+}
+
+// Canal da Z-API (so ela manda e le grupo, marca como lida e reage).
+function canalZapi(canal: CanalEnvio | null): CanalZapi | null {
+  return canal && canal.provedor === "zapi"
+    ? { instancia: canal.instancia, token: canal.token, clientToken: canal.clientToken }
+    : null;
+}
+
+// Sem grupo (API oficial): o que iria ao grupo vai em particular para os
+// responsaveis marcados, menos quem ja recebe a mesma coisa como time.
+async function enviarAosResponsaveis(
+  sb: Supa, canal: CanalEnvio, marcar: string[], texto: string, pular: string[] = [],
+): Promise<{ enviados: number; ids: string[] }> {
+  const ids: string[] = [];
+  let enviados = 0;
+  for (const n of marcar) {
+    if (pular.includes(n)) continue;
+    const r = await enviarAvisoInterno(sb, canal, n, texto, LOGG);
+    if (r.ok) {
+      enviados++;
+      ids.push(r.wamid);
+    } else console.error(LOGG, "responsavel nao recebeu (final " + n.slice(-4) + "):", r.mensagemMeta);
   }
-  const r = canalDaLinha((data as any[])?.[0] || null, (n) => Deno.env.get(n));
-  if (!r.ok || r.canal.provedor !== "zapi") {
-    console.error(LOGG, "sem canal Z-API para o grupo");
-    return null;
-  }
-  return { instancia: r.canal.instancia, token: r.canal.token, clientToken: r.canal.clientToken };
+  return { enviados, ids };
 }
 
 async function logGrupo(sb: Supa, decisao: string, detalhe: Record<string, unknown>, clienteId: string | null = null): Promise<void> {
@@ -2348,14 +2527,26 @@ async function avisoDiarioGrupo(sb: Supa): Promise<void> {
     await logGrupo(sb, "sem_pendencias", { dia: hoje });
     return;
   }
-  const grupo = await grupoDasPendencias(sb);
-  const canal = await canalZapiDoGrupo(sb);
-  if (!grupo || !canal) return await devolver("sem grupo vinculado ou sem canal");
-  const r = await enviarTextoZapi({ canal, para: grupo, texto, prefixoLog: LOGG, delayTyping: segundosDigitando(texto), mencionados: marcar });
-  if (!r.ok) return await devolver("Z-API recusou: " + r.mensagemMeta);
+  const canalCasa = await canalDoGrupo(sb);
+  if (!canalCasa) return await devolver("sem canal");
+  let messageId: string;
+  const zapi = canalZapi(canalCasa);
+  if (zapi) {
+    const grupo = await grupoDasPendencias(sb);
+    if (!grupo) return await devolver("sem grupo vinculado");
+    const r = await enviarTextoZapi({ canal: zapi, para: grupo, texto, prefixoLog: LOGG, delayTyping: segundosDigitando(texto), mencionados: marcar });
+    if (!r.ok) return await devolver("Z-API recusou: " + r.mensagemMeta);
+    messageId = r.wamid;
+  } else {
+    const textoParticular = textoPendenciasGrupo(lidas.pendencias, agora, []) || texto;
+    const r = await enviarAosResponsaveis(sb, canalCasa, marcar, textoParticular);
+    if (!r.enviados) return await devolver("nenhum responsavel recebeu (sem grupo na API oficial)");
+    messageId = r.ids.join(",");
+  }
   await logGrupo(sb, "aviso_enviado", {
     dia: hoje,
-    message_id: r.wamid,
+    message_id: messageId,
+    via: zapi ? "grupo" : "particular",
     pendencias: lidas.pendencias.map((p) => ({ tipo: p.tipo, cliente: p.clienteId, agendamento: p.agendamentoId })),
   });
   console.log(LOGG, "aviso do dia enviado:", lidas.pendencias.length, "pendencia(s)");
@@ -2371,19 +2562,30 @@ async function mensagemAvulsaGrupo(sb: Supa, cfg: Record<string, string>, agora:
   const { data: trava, error } = await sb.from("crm_ia_config")
     .update({ valor: "" }).eq("chave", "grupo_mensagem_avulsa").eq("valor", cfg.grupo_mensagem_avulsa).select("chave");
   if (error || !trava || !(trava as any[]).length) return; // outra rodada pegou
-  const grupo = await grupoDasPendencias(sb);
-  const canal = await canalZapiDoGrupo(sb);
+  const canalCasa = await canalDoGrupo(sb);
+  const zapi = canalZapi(canalCasa);
   const texto = textoAvulsoGrupo(avulsa, marcar);
-  const r = grupo && canal && texto
-    ? await enviarTextoZapi({ canal, para: grupo, texto, prefixoLog: LOGG, delayTyping: 3, mencionados: marcar })
-    : null;
+  let r: { ok: boolean; id: string; erro: string } | null = null;
+  if (zapi && texto) {
+    const grupo = await grupoDasPendencias(sb);
+    const e = grupo ? await enviarTextoZapi({ canal: zapi, para: grupo, texto, prefixoLog: LOGG, delayTyping: 3, mencionados: marcar }) : null;
+    r = e ? { ok: e.ok, id: e.ok ? e.wamid : "", erro: e.ok ? "" : e.mensagemMeta } : null;
+  } else if (canalCasa && avulsa === AVULSA_SO_MARCACOES) {
+    // So marcacoes nao faz sentido em particular: descarta (a chave ja ficou vazia).
+    await logGrupo(sb, "avulsa_descartada", { motivo: "so_marcacoes sem grupo na API oficial" });
+    return;
+  } else if (canalCasa) {
+    // Sem grupo: o recado vai em particular para os marcados (sem as marcacoes).
+    const e = await enviarAosResponsaveis(sb, canalCasa, marcar, avulsa);
+    r = { ok: e.enviados > 0, id: e.ids.join(","), erro: e.enviados ? "" : "nenhum responsavel recebeu" };
+  }
   if (!r || !r.ok) {
     // Devolve o recado para a proxima rodada tentar de novo.
     await sb.from("crm_ia_config").update({ valor: cfg.grupo_mensagem_avulsa }).eq("chave", "grupo_mensagem_avulsa").eq("valor", "");
-    console.error(LOGG, "recado avulso adiado:", r ? r.mensagemMeta : "sem grupo ou sem canal");
+    console.error(LOGG, "recado avulso adiado:", r ? r.erro : "sem grupo ou sem canal");
     return;
   }
-  await logGrupo(sb, "avulsa_enviada", { message_id: r.wamid, marcados: marcar.length });
+  await logGrupo(sb, "avulsa_enviada", { message_id: r.id, marcados: marcar.length, via: zapi ? "grupo" : "particular" });
 }
 
 // Pendencias tambem na conversa direta com o time de agendamento (SQL 54,
@@ -2421,14 +2623,15 @@ async function avisoTime(sb: Supa): Promise<void> {
     await logGrupo(sb, "time_sem_pendencias", { vaga });
     return;
   }
-  const canal = await canalZapiDoGrupo(sb);
+  const canal = await canalDoGrupo(sb);
   if (!canal) return await devolver("sem canal");
   let enviados = 0;
   for (const d of destinos) {
-    const r = await enviarTextoZapi({ canal, para: d, texto, prefixoLog: LOGG, delayTyping: segundosDigitando(texto) });
+    const r = await enviarAvisoInterno(sb, canal, d, texto, LOGG);
     if (r.ok) enviados++;
+    else console.error(LOGG, "time nao recebeu (final " + d.slice(-4) + "):", r.mensagemMeta);
   }
-  if (!enviados) return await devolver("Z-API recusou o envio ao time");
+  if (!enviados) return await devolver("provedor recusou o envio ao time");
   await logGrupo(sb, "aviso_time_enviado", {
     vaga,
     destinos: enviados,
@@ -2453,9 +2656,10 @@ async function alertasReclamacao(sb: Supa): Promise<void> {
   if (error || !fila || !fila.length) return;
   const marcar = numerosMarcados(cfg.grupo_pendencias_marcar);
   const destinosTime = destinosDoTime(cfg.callcenter_whatsapp, cfg.time_copia_whatsapp);
-  const grupo = await grupoDasPendencias(sb);
-  const canal = await canalZapiDoGrupo(sb);
+  const canal = await canalDoGrupo(sb);
   if (!canal) return;
+  const zapi = canalZapi(canal);
+  const grupo = zapi ? await grupoDasPendencias(sb) : null;
   for (const al of fila as any[]) {
     // Trava: so uma rodada envia cada alerta.
     const { data: trava } = await sb.from("ic_alertas_reclamacao")
@@ -2467,10 +2671,19 @@ async function alertasReclamacao(sb: Supa): Promise<void> {
       temPedido: !!al.tem_pedido,
     } as const;
     const marcas: Record<string, string> = {};
-    if (!al.enviado_grupo_em && grupo) {
+    if (!al.enviado_grupo_em && zapi && grupo) {
       const texto = textoAlertaReclamacao({ ...base, para: "grupo", marcar });
-      const r = await enviarTextoZapi({ canal, para: grupo, texto, prefixoLog: LOGG, delayTyping: segundosDigitando(texto), mencionados: marcar });
+      const r = await enviarTextoZapi({ canal: zapi, para: grupo, texto, prefixoLog: LOGG, delayTyping: segundosDigitando(texto), mencionados: marcar });
       if (r.ok) marcas.enviado_grupo_em = new Date().toISOString();
+    } else if (!al.enviado_grupo_em && !zapi) {
+      // Sem grupo: em particular para os responsaveis (quem e do time recebe a versao do time).
+      const responsaveis = marcar.filter((n) => !destinosTime.includes(n));
+      if (!responsaveis.length) marcas.enviado_grupo_em = new Date().toISOString();
+      else {
+        const texto = textoAlertaReclamacao({ ...base, para: "grupo", marcar: [] });
+        const r = await enviarAosResponsaveis(sb, canal, responsaveis, texto);
+        if (r.enviados) marcas.enviado_grupo_em = new Date().toISOString();
+      }
     }
     if (!al.enviado_time_em) {
       if (!destinosTime.length) marcas.enviado_time_em = new Date().toISOString(); // sem numero: nada a enviar
@@ -2478,7 +2691,7 @@ async function alertasReclamacao(sb: Supa): Promise<void> {
         const texto = textoAlertaReclamacao({ ...base, para: "time" });
         let ok = 0;
         for (const d of destinosTime) {
-          const r = await enviarTextoZapi({ canal, para: d, texto, prefixoLog: LOGG, delayTyping: segundosDigitando(texto) });
+          const r = await enviarAvisoInterno(sb, canal, d, texto, LOGG);
           if (r.ok) ok++;
         }
         if (ok) marcas.enviado_time_em = new Date().toISOString();
@@ -2568,18 +2781,26 @@ function reagirComoPessoa(
   acao: { reagir: boolean; responder: string | null; log?: string; clienteId?: string | null },
 ): void {
   const trabalho = (async () => {
-    const canal = await canalZapiDoGrupo(sb);
-    if (!canal) return;
+    const canalCasa = await canalDoGrupo(sb);
+    if (!canalCasa) return;
+    const canal = canalZapi(canalCasa);
     const pausa = pausasHumanas();
     await esperar(pausa.ver);
-    await lerMensagemZapi(canal, destino, messageId, LOGG);
+    if (canal) await lerMensagemZapi(canal, destino, messageId, LOGG);
     if (!acao.reagir && !acao.responder) return;
     await esperar(pausa.agir);
-    if (acao.reagir) await reagirMensagemZapi(canal, destino, messageId, "✅", LOGG);
+    if (acao.reagir) {
+      // API oficial: sem reacao pela API do provedor; responde com o ✅ em texto
+      // (a pessoa acabou de escrever, entao esta dentro da janela de 24 h).
+      if (canal) await reagirMensagemZapi(canal, destino, messageId, "✅", LOGG);
+      else await enviarAvisoInterno(sb, canalCasa, destino, "✅", LOGG);
+    }
     if (acao.responder) {
-      const r = await enviarTextoZapi({
-        canal, para: destino, texto: acao.responder, prefixoLog: LOGG, delayTyping: segundosDigitando(acao.responder),
-      });
+      const r = canal
+        ? await enviarTextoZapi({
+          canal, para: destino, texto: acao.responder, prefixoLog: LOGG, delayTyping: segundosDigitando(acao.responder),
+        })
+        : await enviarAvisoInterno(sb, canalCasa, destino, acao.responder, LOGG);
       await logGrupo(sb, acao.log || "time_nome_nao_encontrado", { message_id: messageId, destino, respondido: r.ok }, acao.clienteId ?? null);
     }
   })().catch((e) => console.error(LOGG, "reacao ao time falhou:", e));
@@ -2750,10 +2971,12 @@ async function registrarConexaoZapi(
 
 // Todo o processamento vive aqui, fora do caminho da resposta. Nada do que
 // acontece daqui para baixo pode atrasar o ack da Meta.
-// O envelope e sempre o da Meta; quando veio da Z-API, traz _ic_provedor.
+// O envelope e sempre o da Meta; quando veio do Gupshup ou da Z-API, traz _ic_provedor.
 async function processarPayload(URL_SB: string, SR: string, payload: any): Promise<void> {
   const resultados: unknown[] = [];
-  const provedor: Provedor = payload && payload._ic_provedor === "zapi" ? "zapi" : "meta";
+  const provedor: Provedor = payload && (payload._ic_provedor === "gupshup" || payload._ic_provedor === "zapi")
+    ? payload._ic_provedor
+    : "meta";
   try {
     const supabase = createClient(URL_SB, SR, { auth: { persistSession: false } });
     const entries = Array.isArray(payload.entry) ? payload.entry : [];
@@ -2778,6 +3001,16 @@ async function processarPayload(URL_SB: string, SR: string, payload: any): Promi
             "[ic-meta-webhook] statuses ignorados:",
             JSON.stringify(value.statuses.map((s: any) => s && s.status)),
           );
+          // Gupshup: o envio e assincrono, entao a recusa (ex.: 470 = fora da
+          // janela de 24 h) so aparece aqui. Fica no log de erro com o id.
+          for (const st of value.statuses) {
+            if (provedor === "gupshup" && st && st.status === "failed") {
+              console.error(
+                "[ic-meta-webhook][gupshup] envio falhou:",
+                JSON.stringify({ id: st.id, gs_id: st.gs_id, codigo: st.codigo, motivo: st.motivo, errors: st.errors }).slice(0, 500),
+              );
+            }
+          }
           resultados.push({ field, ignored: "statuses" });
           continue;
         }
@@ -2795,6 +3028,13 @@ async function processarPayload(URL_SB: string, SR: string, payload: any): Promi
             instancia: String(payload.zapi_instance_id || (value.metadata && value.metadata.zapi_instance_id) || ""),
             numeroCasa: String((value.metadata && value.metadata.display_phone_number) || ""),
           })
+          : provedor === "gupshup"
+          ? await acharVendedorGupshup(supabase, {
+            appId: String(payload.gs_app_id || ""),
+            phoneNumberId,
+            appName: String(payload.gs_app_name || (value.metadata && value.metadata.gs_app_name) || ""),
+            numeroCasa: String((value.metadata && value.metadata.display_phone_number) || ""),
+          })
           : await acharVendedorPorPhoneId(supabase, phoneNumberId);
         if (erroVendedor) {
           // Nao e "sem vendedor": e a consulta que falhou. Sai como erro para
@@ -2804,7 +3044,7 @@ async function processarPayload(URL_SB: string, SR: string, payload: any): Promi
           continue;
         }
         if (!vendedor) {
-          console.log("[ic-meta-webhook] numero sem vendedor ativo:", provedor, phoneNumberId || payload.zapi_instance_id || "");
+          console.log("[ic-meta-webhook] numero sem vendedor ativo:", provedor, phoneNumberId || payload.gs_app_id || payload.gs_app_name || payload.zapi_instance_id || "");
           resultados.push({ field, ignored: "no vendor", phone_number_id: phoneNumberId });
           continue;
         }

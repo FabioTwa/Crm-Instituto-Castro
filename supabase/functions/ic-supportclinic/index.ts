@@ -17,7 +17,7 @@
 //        do chamado no Support Clinic; a checagem das 9h le esta chave.
 //     200 {ok}
 //   POST {acao:'falha', etapa, motivo}
-//     -> WhatsApp ao numero de crm_ia_config.sc_alerta_whatsapp (pelo numero Z-API ativo).
+//     -> WhatsApp ao numero de crm_ia_config.sc_alerta_whatsapp (pelo numero da clinica: Z-API, Gupshup ou Meta).
 //     200 {ok, enviado}
 //   401 {ok:false, erro:'nao_autorizado'}  400 {ok:false, erro:'payload_invalido'|...}
 //
@@ -27,14 +27,13 @@
 // VARIAVEIS DE AMBIENTE
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (o Supabase injeta)
 //   SC_IMPORT_TOKEN                          (mesmo valor do segredo do GitHub)
-//   ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN   (aviso de falha)
+//   ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN ou GUPSHUP_API_KEY   (aviso de falha, conforme o provedor)
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { erroGenerico, json } from "../_shared/http.ts";
 import { iguaisTempoConstante } from "../_shared/crypto.ts";
-import { canalDaLinha } from "../_shared/whatsapp-envio.ts";
-import { enviarTextoZapi } from "../_shared/zapi.ts";
+import { canalDaCasa, enviarAvisoInterno } from "../_shared/aviso-interno.ts";
 import { canonicoTelefone } from "../_shared/telefone.ts";
 import { textoAlertaFalha, validarChamado, validarImportacao } from "../_shared/support-clinic.ts";
 
@@ -113,23 +112,11 @@ async function avisarFalha(sb: any, etapa: unknown, motivo: unknown): Promise<bo
   const { data: cfg } = await sb.from("crm_ia_config").select("valor").eq("chave", "sc_alerta_whatsapp").maybeSingle();
   const para = canonicoTelefone(String((cfg && cfg.valor) || ""));
   if (!para) return false;
-  const { data, error } = await sb.from("vendedores_whatsapp").select("*")
-    .eq("ativo", true).eq("provedor", "zapi").not("zapi_instancia", "is", null)
-    .order("created_at", { ascending: true }).limit(1);
-  if (error) {
-    console.error(LOG, "numero ilegivel:", error.message);
-    return false;
-  }
-  const c = canalDaLinha((data as any[])?.[0] || null, (n) => Deno.env.get(n));
-  if (!c.ok || c.canal.provedor !== "zapi") {
-    console.error(LOG, "sem canal Z-API para o aviso");
-    return false;
-  }
-  const r = await enviarTextoZapi({
-    canal: { instancia: c.canal.instancia, token: c.canal.token, clientToken: c.canal.clientToken },
-    para,
-    texto: textoAlertaFalha(etapa, motivo, new Date()),
-    prefixoLog: LOG,
-  });
+  // Numero da clinica por qualquer provedor; na API oficial, fora da janela
+  // de 24 h vai o modelo modelo_aviso_interno (ver _shared/aviso-interno.ts).
+  const canal = await canalDaCasa(sb, LOG);
+  if (!canal) return false;
+  const r = await enviarAvisoInterno(sb, canal, para, textoAlertaFalha(etapa, motivo, new Date()), LOG);
+  if (!r.ok) console.error(LOG, "aviso de falha nao enviado:", r.mensagemMeta);
   return r.ok;
 }
