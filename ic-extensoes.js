@@ -1942,8 +1942,15 @@
         IC_CONEXAO.ultimo = d;
         icWaBolinha(d);
         var linhas = d.linhas || [];
+        // Números na API oficial (Gupshup/Meta): sem QR no CRM; a conexão é feita no painel do provedor.
+        var oficiais = d.oficial || [];
+        oficiais.forEach(function (o) {
+            var nomeProv = o.provedor === 'gupshup' ? 'Gupshup' : 'Meta';
+            html += '<div class="ic-wa-aviso info">Número ' + escapeHtml(o.numero ? icFormatarTelefoneBR(o.numero) : '—')
+                + ' ligado pela API oficial do WhatsApp (' + escapeHtml(nomeProv) + '). Não usa QR Code no CRM: a conexão fica no painel do ' + escapeHtml(nomeProv) + ' e o número continua no WhatsApp Business do celular.</div>';
+        });
         if (!linhas.length) {
-            c.innerHTML = html + '<div class="ic-wa-aviso info">Nenhum número Z-API ativo cadastrado.</div>';
+            c.innerHTML = html + (oficiais.length ? '' : '<div class="ic-wa-aviso info">Nenhum número de WhatsApp ativo cadastrado.</div>');
             return;
         }
         var caida = null;

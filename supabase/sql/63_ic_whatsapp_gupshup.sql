@@ -16,7 +16,8 @@
 -- crm_entrada_bruta passa a aceitar origem 'gupshup'.
 --
 -- Aditivo: duas colunas novas (nulas), constraints trocadas por outras mais
--- largas e dois indices. Nenhum dado existente muda.
+-- largas, dois indices, a tabela ic_whatsapp_janela e duas chaves vazias em
+-- crm_ia_config. Nenhum dado existente muda.
 -- Idempotente. Pode rodar de novo.
 -- ROLLBACK (no fim do arquivo).
 
@@ -53,6 +54,28 @@ alter table public.crm_entrada_bruta
   add constraint crm_entrada_bruta_origem_check
   check (origem = any (array['meta'::text, 'zapi'::text, 'gupshup'::text]));
 
+-- Janela de 24 h da API oficial: ultima mensagem RECEBIDA de cada numero
+-- (leads e equipe), gravada pelo ic-meta-webhook nos numeros Gupshup/Meta.
+-- Texto livre so sai dentro de 24 h; fora disso, so modelo aprovado.
+-- So as funcoes (service role) leem e escrevem: RLS ligada, sem politica.
+create table if not exists public.ic_whatsapp_janela (
+  numero             text primary key check (numero ~ '^[0-9]{10,15}$'),
+  ultima_recebida_em timestamptz not null
+);
+alter table public.ic_whatsapp_janela enable row level security;
+revoke all on public.ic_whatsapp_janela from anon, authenticated;
+comment on table public.ic_whatsapp_janela is 'IC: ultima mensagem recebida por numero (janela de 24 h da API oficial). Escrita pelo ic-meta-webhook.';
+
+-- Modelos aprovados (preencher depois da aprovacao no painel do Gupshup;
+-- vazio = fora da janela nao envia e fica no log):
+--   modelo_aviso_interno    avisos ao time/responsaveis/Fabio; {{1}} = texto do aviso
+--   modelo_recado_paciente  recado a paciente fora da janela; {{1}} = primeiro nome
+-- Gupshup: ID do modelo (painel > Templates). Meta direta: nome do modelo (pt_BR).
+insert into public.crm_ia_config (chave, valor, descricao) values
+  ('modelo_aviso_interno', '', 'IC: modelo aprovado para avisos internos fora da janela de 24 h (Gupshup: ID; Meta: nome). {{1}} = texto.'),
+  ('modelo_recado_paciente', '', 'IC: modelo aprovado para recado a paciente fora da janela de 24 h (Gupshup: ID; Meta: nome). {{1}} = primeiro nome.')
+on conflict (chave) do nothing;
+
 -- ---------------------------------------------------------------------------
 -- COMO LIGAR O NUMERO NO GUPSHUP (so na hora da virada, trocando os < >):
 -- Antes: segredos GUPSHUP_API_KEY e GUPSHUP_WEBHOOK_TOKEN cadastrados e
@@ -70,6 +93,8 @@ alter table public.crm_entrada_bruta
 
 -- ---------------------------------------------------------------------------
 -- ROLLBACK:
+-- drop table if exists public.ic_whatsapp_janela;
+-- delete from public.crm_ia_config where chave in ('modelo_aviso_interno', 'modelo_recado_paciente');
 -- (antes, voltar os numeros: update public.vendedores_whatsapp set provedor = 'zapi' where provedor = 'gupshup';
 --  e conferir que nao ha crm_entrada_bruta com origem 'gupshup', ou apaga-las depois de processadas)
 -- alter table public.crm_entrada_bruta drop constraint if exists crm_entrada_bruta_origem_check;

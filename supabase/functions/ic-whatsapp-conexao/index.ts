@@ -17,7 +17,8 @@
 //
 // CONTRATO
 //   POST { acao: 'status', forcar?: true }          forcar so vale para Admin
-//     200 { ok: true, linhas: [{ id, nome, numero, conectado, celular_online, desde, conferido_em }], desconectado }
+//     200 { ok: true, linhas: [{ id, nome, numero, conectado, celular_online, desde, conferido_em }], oficial: [{ id, nome, numero, provedor }], desconectado }
+//         oficial: numeros na API oficial (Gupshup/Meta), so informativo (sem QR).
 //         conectado: null = ainda nao se sabe (nao abre a tela nem a faixa).
 //   POST { acao: 'qrcode', linha_id }               Admin
 //     200 { ok: true, imagem: 'data:image/png;base64,...' } | { ok: true, ja_conectado: true }
@@ -181,7 +182,13 @@ Deno.serve(async (req: Request) => {
         }
         return { ...base, conectado, celular_online: celular, desde, conferido_em: l.zapi_conferido_em || null };
       }));
-      return json({ ok: true, linhas: out, desconectado: out.some((l) => l.conectado === false) });
+      // Numeros na API oficial (Gupshup/Meta): nao tem QR nem queda de aparelho;
+      // a conexao e feita no painel do provedor. So informativo para a tela.
+      const oficial = ((linhas as any[]) || []).filter((l) => {
+        const p = provedorDaLinha(l);
+        return p === "gupshup" || p === "meta";
+      }).map((l) => ({ id: String(l.id), nome: l.vendedor_nome || null, numero: l.numero_whatsapp || null, provedor: provedorDaLinha(l) }));
+      return json({ ok: true, linhas: out, oficial, desconectado: out.some((l) => l.conectado === false) });
     }
 
     if (!admin) return json({ ok: false, erro: "somente_admin" }, 403);

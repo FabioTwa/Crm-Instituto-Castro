@@ -344,6 +344,24 @@ mandada para `*.gupshup.io`); no formato Meta/coexistência vem só o id, baixad
 em `https://api.gupshup.io/sm/api/wamedia/{app}/{id}` (endpoint do artigo de
 suporte do Gupshup: conferir em homologação).
 
+### O que muda quando o número sai da Z-API e vai para o Gupshup (02/12/2026)
+
+`_shared/aviso-interno.ts` manda as mensagens internas por qualquer provedor (`canalDaCasa` + `enviarAvisoInterno`):
+
+- **Janela de 24 h**: na API oficial, texto livre só até 24 h (menos 15 min de folga) depois da última mensagem
+  **recebida** daquele número (`ic_whatsapp_janela`, SQL 63, gravada pelo `ic-meta-webhook`). Fora disso vai o modelo
+  `crm_ia_config.modelo_aviso_interno` (Gupshup: ID do modelo; `{{1}}` = texto do aviso, sem quebras de linha).
+  Sem modelo configurado, o aviso não sai e fica no log (`fora_da_janela_sem_modelo`).
+- **Grupo**: a API oficial não tem grupo. Pendências das 9h, recado avulso e alerta de reclamação que iam ao grupo vão
+  em particular para os números de `grupo_pendencias_marcar` (quem também é do time recebe só a versão do time).
+- **Respostas do time e prints**: o time responde ("Fulana confirmada") e manda o print do lead do número antigo **em
+  particular** para o número da clínica. O ✅ vira uma resposta "✅" em texto (sem reação nem "lida" pela API).
+- **Recados a pacientes** (`recados_fila`, prints): fora da janela, só o modelo `crm_ia_config.modelo_recado_paciente`
+  (`{{1}}` = primeiro nome); sem ele o recado não sai (`fora_da_janela_sem_modelo`).
+- **Jully**: sem "digitando..." nem "lida"; o tempo de leitura e de digitação continua como espera antes de cada balão.
+- **Sem retomada pós-queda** (é da Z-API) e **sem QR** na tela Sistema > WhatsApp (lá aparece só um aviso de API oficial).
+- **Aviso de falha do Support Clinic** (`sc_alerta_whatsapp`): pelo mesmo caminho dos avisos internos.
+
 ## 4c. Checklist Z-API (provedor em uso)
 
 ⚠️ A Z-API **não é API oficial** da Meta: conecta o número como aparelho do

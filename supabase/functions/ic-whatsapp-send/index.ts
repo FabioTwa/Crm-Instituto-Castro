@@ -59,6 +59,7 @@ import { icFlag } from "../_shared/flags.ts";
 import { canonicoTelefone, telefonePlausivel } from "../_shared/telefone.ts";
 import type { ResultadoEnvio } from "../_shared/whatsapp-cloud.ts";
 import { canalDoVendedor, enviarModeloCanal, enviarTextoCanal, modeloValido } from "../_shared/whatsapp-envio.ts";
+import { dentroDaJanela } from "../_shared/aviso-interno.ts";
 
 const LOG = "[ic-whatsapp-send]";
 const MAX_TEXTO = 4096;
@@ -132,6 +133,16 @@ Deno.serve(async (req: Request) => {
     }
     const canal = res.canal;
     if (template && !modeloValido(canal, template)) return json({ ok: false, erro: "template_invalido" }, 400);
+
+    // Gupshup: o envio e assincrono e a recusa fora da janela de 24 h so chegaria
+    // depois, no webhook. Confere aqui pela ultima mensagem recebida do lead.
+    if (!template && canal.provedor === "gupshup") {
+      const { data: ult } = await sb.from("crm_conversas").select("criada_em")
+        .eq("cliente_crm_id", clienteId).eq("direcao", "recebida").order("criada_em", { ascending: false }).limit(1);
+      if (!dentroDaJanela((ult as any[])?.[0]?.criada_em ?? null, new Date())) {
+        return json({ ok: false, erro: "fora_da_janela_24h" }, 409);
+      }
+    }
 
     // 4) Envio. Nada e gravado antes da confirmacao.
     let envio: ResultadoEnvio;
