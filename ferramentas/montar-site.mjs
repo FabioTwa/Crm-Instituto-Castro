@@ -16,9 +16,10 @@ import { fileURLToPath } from 'node:url';
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const destino = path.join(raiz, 'site');
 
-const ARQUIVOS = ['index.html', 'favicon.ico', 'encaixes.js', 'encaixes-depois.js', 'ic-extensoes.js', 'ic-validacao.js', 'ic-menu.js', 'ic-barra.js', 'ic-painel.js', 'ic-previas.js'];
-// previas/: telas de demonstração (dados fictícios) abertas dentro do CRM por ic-previas.js.
-const PASTAS = ['assets', 'previas'];
+const ARQUIVOS = ['index.html', 'favicon.ico', 'encaixes.js', 'encaixes-depois.js', 'ic-extensoes.js', 'ic-validacao.js', 'ic-menu.js', 'ic-barra.js', 'ic-painel.js', 'ic-previas.js',
+    // Prévias do novo sistema (dados fictícios), páginas próprias: /gestao (e /gestao/<tela>) e /totem.
+    'gestao.html', 'totem.html', 'ic-guarda.js'];
+const PASTAS = ['assets'];
 
 function falhar(msg) {
     console.error('[montar-site] ' + msg);
