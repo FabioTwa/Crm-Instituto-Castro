@@ -303,8 +303,10 @@
 
         // Passagens para a equipe
         var hof = d.handoffs || [];
-        h += bloco('Passagens da Jully para a equipe', 'Quando a Jully encaminhou o paciente para uma pessoa, no período. Pendentes no total: ' + fmtInt(r.handoffs_pendentes) + '.',
-            barrasHorizontais(hof.map(function (x) { return { rotulo: rotulo(ROTULO_HANDOFF, x.motivo), valor: x.total }; })));
+        h += bloco('Passagens da Jully para a equipe', 'Quando a Jully encaminhou o paciente para uma pessoa, no período. Entre parênteses, quantas ainda estão em aberto.',
+            barrasHorizontais(hof.map(function (x) {
+                return { rotulo: rotulo(ROTULO_HANDOFF, x.motivo) + ' (' + fmtInt(x.pendentes) + ' em aberto)', valor: x.total };
+            })));
 
         // Reclamações
         var rec = d.reclamacoes || [];

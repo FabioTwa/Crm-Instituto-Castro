@@ -522,6 +522,14 @@ class Pipeline {
       .update({ ultima_mensagem_em: agoraIso, ultima_mensagem_direcao: "enviada" })
       .eq("id", this.body.cliente_crm_id);
     if (errUpd) console.warn(LOG, "update clientes_crm falhou:", errUpd.message);
+    // Hora da primeira resposta (tela Leads > Atendimento: "Nunca respondidos" e "Mediana até responder").
+    // Só grava se ainda estiver vazia: o filtro no banco evita sobrescrever quando duas respostas correm juntas.
+    const { error: errPrim } = await this.sb
+      .from("clientes_crm")
+      .update({ primeira_resposta_em: agoraIso })
+      .eq("id", this.body.cliente_crm_id)
+      .is("primeira_resposta_em", null);
+    if (errPrim) console.warn(LOG, "primeira_resposta_em falhou:", errPrim.message);
     return { enviado: true, log_id };
   }
 }
