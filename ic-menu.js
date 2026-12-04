@@ -6,8 +6,8 @@
 //
 // Regra de acesso (a mesma que o menu lateral sempre usou em aplicarPermissoesSidebar):
 //   - sem usuário logado: nada aparece;
-//   - Painel Geral: só quem foi liberado (acesso.painel), seja Admin ou não. O acesso é por pessoa
-//     (tabela ic_painel_acesso, SQL 60), não por perfil;
+//   - Painel Geral e as prévias de Gestão e Totem: só quem foi liberado (acesso.painel), seja Admin
+//     ou não. O acesso é por pessoa (tabela ic_painel_acesso, SQL 60), não por perfil;
 //   - Admin: tudo o mais aparece;
 //   - demais: só as telas da lista "permitidas" (pode_visualizar na tela Permissões ou, na falta,
 //     a lista do perfil); lista vazia vira ['view-dashboard', 'view-meu-perfil'];
@@ -29,6 +29,12 @@
         // Painel Geral: só para quem foi liberado na tela Usuários (podeVerTela abaixo).
         { id: 'painel', grupo: 'sg-visao', view: 'view-painel', rotulo: 'Painel Geral', curto: 'Painel',
           icone: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>' },
+        // Prévias (dados fictícios): sistema de gestão no estilo Support Clinic e totem de check-in.
+        // Mesma regra do Painel Geral: só quem foi liberado, pessoa a pessoa (podeVerTela abaixo).
+        { id: 'gestao', grupo: 'sg-visao', view: 'view-gestao', rotulo: 'Gestão (prévia)', curto: 'Gestão',
+          icone: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="7" y1="14" x2="11" y2="14"/><line x1="7" y1="18" x2="15" y2="18"/>' },
+        { id: 'totem', grupo: 'sg-visao', view: 'view-totem', rotulo: 'Totem (prévia)', curto: 'Totem',
+          icone: '<rect x="6" y="2" width="12" height="16" rx="2" ry="2"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/><line x1="9" y1="7" x2="15" y2="7"/>' },
         { id: 'leads', grupo: 'sg-vendas', view: 'view-leads', rotulo: 'Leads', curto: 'Leads',
           subtelas: ['view-jornada-lead', 'view-analise-leads'],
           icone: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>' },
@@ -67,6 +73,8 @@
     var ICONE_MAIS = '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>';
     var ICONE_FECHAR = '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
 
+    // Telas liberadas pessoa a pessoa (acesso.painel), inclusive para Admin.
+    var TELAS_PAINEL = ['view-painel', 'view-gestao', 'view-totem'];
     var SEMPRE_VISIVEIS = ['view-meu-perfil', 'view-dashboard'];
     var PERMITIDAS_PADRAO = ['view-dashboard', 'view-meu-perfil'];
 
@@ -78,7 +86,7 @@
     // acesso: null (sem login) | { admin: true } | { admin: false, permitidas: ['view-...'] }
     function podeVerTela(viewId, acesso) {
         if (!acesso) return false;
-        if (viewId === 'view-painel') return acesso.painel === true;
+        if (TELAS_PAINEL.indexOf(viewId) >= 0) return acesso.painel === true;
         if (acesso.admin) return true;
         if (SEMPRE_VISIVEIS.indexOf(viewId) >= 0) return true;
         var permitidas = Array.isArray(acesso.permitidas) && acesso.permitidas.length ? acesso.permitidas : PERMITIDAS_PADRAO;
@@ -140,7 +148,7 @@
 
     var api = {
         GRUPOS: GRUPOS, ITENS: ITENS, BARRA: BARRA, BARRA_PAINEL: BARRA_PAINEL, barraDe: barraDe, SAIR: SAIR, ICONE_MAIS: ICONE_MAIS, ICONE_FECHAR: ICONE_FECHAR,
-        porId: porId, podeVerTela: podeVerTela, podeVer: podeVer,
+        TELAS_PAINEL: TELAS_PAINEL, porId: porId, podeVerTela: podeVerTela, podeVer: podeVer,
         itensVisiveis: itensVisiveis, itensBarra: itensBarra, itensMais: itensMais,
         itemAtivo: itemAtivo, maisAtivo: maisAtivo, svg: svg, htmlLateral: htmlLateral
     };
