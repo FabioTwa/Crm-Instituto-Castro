@@ -995,7 +995,7 @@
         'pipeline': 'view-crm', 'leads': 'view-leads', 'acoes-do-dia': 'view-acoes-dia', 'agendamentos': 'view-agendamentos',
         'usuarios': 'view-usuarios', 'permissoes': 'view-permissoes', 'redistribuir': 'view-redistribuir-leads',
         'funis': 'view-pipelines', 'historico': 'view-audit-log', 'perfil': 'view-meu-perfil', 'whatsapp': 'view-whatsapp',
-        'painel': 'view-painel'
+        'painel': 'view-painel', 'gestao': 'view-gestao', 'totem': 'view-totem'
     };
     var VIEW_PARA_ROTA = {};
     Object.keys(ROTAS).forEach(function (k) { VIEW_PARA_ROTA[ROTAS[k]] = k; });

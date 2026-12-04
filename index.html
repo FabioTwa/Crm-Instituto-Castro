@@ -6323,6 +6323,10 @@
         <!-- ===== VIEW PAINEL GERAL (visão do presidente; montada por ic-painel.js) ===== -->
         <div id="view-painel" class="view"><div id="painel-content"><div class="loading-container"><div class="loading-spinner"></div></div></div></div>
 
+        <!-- ===== VIEWS DAS PRÉVIAS (Gestão e Totem; dados fictícios; montadas por ic-previas.js) ===== -->
+        <div id="view-gestao" class="view"></div>
+        <div id="view-totem" class="view"></div>
+
         <!-- ===== VIEW CRM PIPELINE ===== -->
         <div id="view-crm" class="view">
             <!-- Import CSV (toggle) -->
@@ -14998,7 +15002,8 @@ function obterFiltrosEscopo(telaChave) {
 
 function podeAcao(telaChave, acao) {
     // [ic] Painel Geral: só quem foi liberado na tela Usuários (inclusive Admin). O servidor confere de novo.
-    if (telaChave === 'view-painel') return acao === 'visualizar' && window._icPainelAcesso === true;
+    // [ic] Prévias de Gestão e Totem: mesma regra (por pessoa). São só demonstração, com dados fictícios.
+    if (telaChave === 'view-painel' || telaChave === 'view-gestao' || telaChave === 'view-totem') return acao === 'visualizar' && window._icPainelAcesso === true;
     // Admin é blindado por código (não só por config)
     if (window._perfilAtualCache && window._perfilAtualCache.is_admin) return true;
     var permsTela = (window._permissoesCache || {})[telaChave];
@@ -17791,6 +17796,7 @@ function icTentarDeNovo() {
 <script src="encaixes-depois.js"></script>
 <script src="ic-extensoes.js"></script>
 <script src="ic-painel.js"></script>
+<script src="ic-previas.js"></script>
 <script src="ic-barra.js"></script>
 </body>
 </html>
