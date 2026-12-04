@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC Gestão – protótipo</title>
+<style>html.ic-guarda body{visibility:hidden}</style>
+<script>document.documentElement.classList.add('ic-guarda')</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<script src="/config.js"></script>
+<script src="/ic-guarda.js" data-acesso="painel"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -257,9 +262,13 @@ const BLOQ=[{prof:4,ini:'12:00',fim:'13:30',desc:'Almoço',tipo:'Recorrente (seg
 const pac=id=>PAC.find(p=>p.id===id);const prof=id=>PROF.find(p=>p.id===id);
 
 /* ---------- navegação ---------- */
-function montaMenu(){const r=location.hash.slice(2)||'inicio';$('#nav').innerHTML=MENU.map(([s,its])=>`<div class="sec">${s}</div>`+its.map(([k,i,t])=>`<a href="#/${k}" class="${r.split('/')[0]===k?'on':''}"><span class="ico">${i}</span>${t}</a>`).join('')).join('')}
-function rota(){montaMenu();$('#side').classList.remove('open');const [r,p]=(location.hash.slice(2)||'inicio').split('/');(V[r]||V.inicio)(p);window.scrollTo(0,0)}
-window.addEventListener('hashchange',rota);
+/* Rotas por endereço: /gestao/<tela>/<id>. Links internos trocam a tela sem recarregar a página. */
+function caminho(){return location.pathname.replace(/^\/gestao\/?/,'').replace(/\/+$/,'')||'inicio'}
+function ir(url){if(location.pathname!==url)history.pushState(null,'',url);rota()}
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="/gestao"]');if(!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||a.target)return;e.preventDefault();ir(a.getAttribute('href'))});
+function montaMenu(){const r=caminho();$('#nav').innerHTML=MENU.map(([s,its])=>`<div class="sec">${s}</div>`+its.map(([k,i,t])=>`<a href="/gestao/${k}" class="${r.split('/')[0]===k?'on':''}"><span class="ico">${i}</span>${t}</a>`).join('')).join('')}
+function rota(){montaMenu();$('#side').classList.remove('open');const [r,p]=caminho().split('/');(V[r]||V.inicio)(p);window.scrollTo(0,0)}
+window.addEventListener('popstate',rota);
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2600)}
 function abrir(h){$('#modal').innerHTML=h;$('#ov').classList.add('open')}
 function fechar(){$('#ov').classList.remove('open')}
@@ -267,14 +276,14 @@ const simula=t=>toast((t||'Ação simulada')+' · protótipo, nada foi salvo');
 function head(eb,t,acoes=''){return `<div class="head"><div><div class="eyebrow">${eb}</div><h1>${t}</h1></div><div class="row">${acoes}</div></div>`}
 function tabs(lista,ativo,fn){return `<div class="tabs">${lista.map(([k,t])=>`<span class="tab ${k===ativo?'on':''}" onclick="${fn}('${k}')">${t}</span>`).join('')}</div>`}
 function tabela(cols,linhas){return `<div class="tw"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${linhas.map(l=>`<tr>${l.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
-function buscaGlobal(v){if(v.length<2)return;const r=PAC.filter(p=>p.nome.toLowerCase().includes(v.toLowerCase()));if(r.length===1){location.hash='#/pacientes/'+r[0].id}}
+function buscaGlobal(v){if(v.length<2)return;const r=PAC.filter(p=>p.nome.toLowerCase().includes(v.toLowerCase()));if(r.length===1){ir('/gestao/pacientes/'+r[0].id)}}
 
 const V={};
 
 /* ---------- INÍCIO ---------- */
 V.inicio=()=>{
  const hoje=AG.length,conf=AG.filter(a=>['confirmado','sala','atend','atendido'].includes(a.st)).length,falt=AG.filter(a=>a.st==='faltou').length,sala=AG.filter(a=>a.st==='sala').length;
- $('#view').innerHTML=head('Quinta-feira, 03 de dezembro','Bom dia, equipe IC',`<a class="btn folha" href="#/agenda">+ Agendar</a>`)+
+ $('#view').innerHTML=head('Quinta-feira, 03 de dezembro','Bom dia, equipe IC',`<a class="btn folha" href="/gestao/agenda">+ Agendar</a>`)+
  `<div class="note">Protótipo navegável do sistema próprio do IC, com as funções mapeadas no Support Clinic e o CRM atual integrado. Dados fictícios. Itens marcados ${NOVO} não existem hoje no CRM; ${JA} já funciona.</div>
  <div class="grid g4">
   <div class="card kpi"><div class="lbl">Agendados hoje</div><div class="val">${hoje}</div><div class="sub">${PROF.length-1} profissionais com agenda</div></div>
@@ -283,15 +292,15 @@ V.inicio=()=>{
   <div class="card kpi"><div class="lbl">Faltas hoje</div><div class="val">${falt}</div><div class="sub">meta do mês: abaixo de 12%</div></div>
  </div>
  <div class="grid g2" style="margin-top:14px">
-  <div class="card"><h2>Próximos atendimentos</h2>${tabela(['Hora','Paciente','Profissional','Status'],AG.filter(a=>['agendado','confirmado','sala','atrasado'].includes(a.st)).slice(0,7).map(a=>[a.hora,`<a href="#/pacientes/${a.pac}">${pac(a.pac).nome}</a>`,prof(a.prof).nome,pill(a.st)]))}</div>
+  <div class="card"><h2>Próximos atendimentos</h2>${tabela(['Hora','Paciente','Profissional','Status'],AG.filter(a=>['agendado','confirmado','sala','atrasado'].includes(a.st)).slice(0,7).map(a=>[a.hora,`<a href="/gestao/pacientes/${a.pac}">${pac(a.pac).nome}</a>`,prof(a.prof).nome,pill(a.st)]))}</div>
   <div class="card"><h2>Pendências do dia</h2>
-   ${[['5 cadastros incompletos para consultas de amanhã','#/pacientes'],['3 elegibilidades de convênio aguardando conferência','#/convenios'],['2 solicitações de retorno sem agendamento','#/solicitacoes'],['4 receitas aguardando assinatura digital','#/prontuario'],['26 orçamentos com pagamento pendente','#/orcamentos'],['3 equipamentos com calibração vencendo','#/cadastros/itens'],['Caixa de ontem aguardando conferência','#/financeiro']].map(([t,h])=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)"><span>${t}</span><a class="btn sm" href="${h}">Abrir</a></div>`).join('')}
+   ${[['5 cadastros incompletos para consultas de amanhã','/gestao/pacientes'],['3 elegibilidades de convênio aguardando conferência','/gestao/convenios'],['2 solicitações de retorno sem agendamento','/gestao/solicitacoes'],['4 receitas aguardando assinatura digital','/gestao/prontuario'],['26 orçamentos com pagamento pendente','/gestao/orcamentos'],['3 equipamentos com calibração vencendo','/gestao/cadastros/itens'],['Caixa de ontem aguardando conferência','/gestao/financeiro']].map(([t,h])=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)"><span>${t}</span><a class="btn sm" href="${h}">Abrir</a></div>`).join('')}
   </div>
  </div>
  <div class="grid g3" style="margin-top:14px">
-  <div class="card"><h3>Leads e WhatsApp ${JA}</h3><p class="small muted">Pipeline, conversas espelhadas, Jully (pré-atendimento) e pré-agendamento continuam no CRM, agora ligados à agenda.</p><a class="btn sm" href="#/crm">Ver</a></div>
-  <div class="card"><h3>Mais Fêmea ${NOVO}</h3><p class="small muted">Marca separada, número próprio e agenda do Dr. Yuri. Agendamento a partir de 04/01, atendimento a partir de 11/01.</p><a class="btn sm" href="#/agenda">Ver agenda</a></div>
-  <div class="card"><h3>Lembretes automáticos ${NOVO}</h3><p class="small muted">48 h, 24 h e 2 h antes, pela API oficial (modelos aprovados), com confirmação em um toque.</p><a class="btn sm" href="#/relacionamento">Configurar</a></div>
+  <div class="card"><h3>Leads e WhatsApp ${JA}</h3><p class="small muted">Pipeline, conversas espelhadas, Jully (pré-atendimento) e pré-agendamento continuam no CRM, agora ligados à agenda.</p><a class="btn sm" href="/gestao/crm">Ver</a></div>
+  <div class="card"><h3>Mais Fêmea ${NOVO}</h3><p class="small muted">Marca separada, número próprio e agenda do Dr. Yuri. Agendamento a partir de 04/01, atendimento a partir de 11/01.</p><a class="btn sm" href="/gestao/agenda">Ver agenda</a></div>
+  <div class="card"><h3>Lembretes automáticos ${NOVO}</h3><p class="small muted">48 h, 24 h e 2 h antes, pela API oficial (modelos aprovados), com confirmação em um toque.</p><a class="btn sm" href="/gestao/relacionamento">Configurar</a></div>
  </div>`};
 
 /* ---------- PAINEL ---------- */
@@ -341,7 +350,7 @@ function verAg(id){const a=AG.find(x=>x.id===id),p=pac(a.pac);abrir(`<div class=
  <div class="grid g2"><div><label>Profissional</label>${prof(a.prof).nome}</div><div><label>Telefone</label>${p.tel}</div><div><label>Carteirinha</label>${p.cart}</div><div><label>Cadastro</label>${p.cadastro==='completo'?'Completo':'<span style="color:var(--danger)">Incompleto, link de pré-cadastro enviado</span>'}</div></div>
  <h3 style="margin-top:14px">Linha do tempo</h3><div class="timeline small"><div class="it">Agendado pela Jully (WhatsApp) · 28/11 14:02</div><div class="it">Elegibilidade ${a.conv} conferida pelo robô · 28/11 14:05</div><div class="it">Lembrete 48 h enviado · 01/12 09:00</div><div class="it">Confirmado pelo paciente (botão) · 01/12 09:12</div>${a.chegada?`<div class="it">Check-in no totem · ${a.chegada}</div>`:''}</div>
  <label style="margin-top:10px">Mudar status</label><div class="row">${ST.map(s=>`<span class="tab" onclick="mudaSt(${id},'${s[0]}')">${s[1]}</span>`).join('')}</div></div>
- <div class="mf"><a class="btn" href="#/pacientes/${p.id}" onclick="fechar()">Ficha do paciente</a><a class="btn" href="#/prontuario/${p.id}" onclick="fechar()">Abrir prontuário</a><button class="btn" onclick="simula('Reagendamento');fechar()">Reagendar</button><button class="btn pri" onclick="simula('Mensagem enviada no WhatsApp');fechar()">Enviar WhatsApp</button></div>`)}
+ <div class="mf"><a class="btn" href="/gestao/pacientes/${p.id}" onclick="fechar()">Ficha do paciente</a><a class="btn" href="/gestao/prontuario/${p.id}" onclick="fechar()">Abrir prontuário</a><button class="btn" onclick="simula('Reagendamento');fechar()">Reagendar</button><button class="btn pri" onclick="simula('Mensagem enviada no WhatsApp');fechar()">Enviar WhatsApp</button></div>`)}
 function mudaSt(id,s){AG.find(x=>x.id===id).st=s;fechar();V.agenda();simula('Status alterado para '+stNome(s))}
 function novoAg(h='',pid=''){abrir(`<div class="mh"><h2 style="margin:0">Agendar paciente</h2><button class="x" onclick="fechar()">×</button></div><div class="mb">
  ${tabs([['b','Paciente cadastrado'],['r','Cadastro rápido']],'b','void')}
@@ -364,9 +373,9 @@ function abrirLembretes(){abrir(`<div class="mh"><h2 style="margin:0">Confirmaç
 /* ---------- RECEPÇÃO ---------- */
 V.recepcao=()=>{
  const sala=AG.filter(a=>['sala','atrasado','atend','confirmado'].includes(a.st)).slice(0,10);
- $('#view').innerHTML=head('Atendimento','Recepção e sala de espera',`<a class="btn" href="#/totem">Ver totem</a><a class="btn" onclick="simula('Painel de chamada aberto na TV')">Painel de chamada (TV)</a>`)+
+ $('#view').innerHTML=head('Atendimento','Recepção e sala de espera',`<a class="btn" href="/gestao/totem">Ver totem</a><a class="btn" onclick="simula('Painel de chamada aberto na TV')">Painel de chamada (TV)</a>`)+
  `<div class="grid g4"><div class="card kpi"><div class="lbl">Aguardando</div><div class="val">${AG.filter(a=>a.st==='sala').length}</div></div><div class="card kpi"><div class="lbl">Em atendimento</div><div class="val">${AG.filter(a=>a.st==='atend').length}</div></div><div class="card kpi"><div class="lbl">Atrasados</div><div class="val">${AG.filter(a=>a.st==='atrasado').length}</div></div><div class="card kpi"><div class="lbl">Token do convênio pendente</div><div class="val">3</div><div class="sub">tablet da recepção</div></div></div>
- <div class="card" style="margin-top:14px"><h2>Sala de espera</h2>${tabela(['Hora','Chegada','Paciente','Profissional','Aguardando há','Atraso','Cadastro','Token','Ações'],sala.map((a,i)=>[a.hora,a.chegada||'—',`<a href="#/pacientes/${a.pac}">${pac(a.pac).nome}</a>`+(i===1?' <span class="pill">2 consultas hoje</span>':''),prof(a.prof).nome,a.chegada?`${5+i*3} min`:'—',a.st==='atrasado'?'<span style="color:var(--warn)">12 min</span>':'—',pac(a.pac).cadastro==='completo'?'✔':'<span style="color:var(--danger)">incompleto</span>',a.conv==='Particular'?'n/a':i%3?'✔':'<button class="btn sm" onclick="simula(\'Token registrado\')">Informar</button>',`<button class="btn sm" onclick="simula('Paciente chamado no painel')">Chamar</button> <button class="btn sm" onclick="simula('Liberado para o próximo profissional')">Liberar</button>`]))}</div>
+ <div class="card" style="margin-top:14px"><h2>Sala de espera</h2>${tabela(['Hora','Chegada','Paciente','Profissional','Aguardando há','Atraso','Cadastro','Token','Ações'],sala.map((a,i)=>[a.hora,a.chegada||'—',`<a href="/gestao/pacientes/${a.pac}">${pac(a.pac).nome}</a>`+(i===1?' <span class="pill">2 consultas hoje</span>':''),prof(a.prof).nome,a.chegada?`${5+i*3} min`:'—',a.st==='atrasado'?'<span style="color:var(--warn)">12 min</span>':'—',pac(a.pac).cadastro==='completo'?'✔':'<span style="color:var(--danger)">incompleto</span>',a.conv==='Particular'?'n/a':i%3?'✔':'<button class="btn sm" onclick="simula(\'Token registrado\')">Informar</button>',`<button class="btn sm" onclick="simula('Paciente chamado no painel')">Chamar</button> <button class="btn sm" onclick="simula('Liberado para o próximo profissional')">Liberar</button>`]))}</div>
  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Finalizar e liberar ${NOVO}</h3><p class="small muted">Quando o médico encerra o atendimento, o paciente é liberado automaticamente para o próximo profissional do dia. A recepção não precisa finalizar pelo médico.</p></div>
  <div class="card"><h3>Ao sair ${NOVO}</h3><p class="small muted">Declaração de horas, atestado, receita e pedido de exames vão para o WhatsApp do paciente, já assinados.</p></div></div>`};
 
@@ -393,7 +402,7 @@ V.solicitacoes=()=>{
  const acoes=['Retorno de consulta','Emissão de guia de exame','Encaminhar receita','Agendar nutricionista','Agendar bioimpedância','Risco cirúrgico','Encaminhamento cirurgia','Encaminhar pedido de exames'];
  $('#view').innerHTML=head('Atendimento','Solicitações',`<a class="btn folha" onclick="simula('Nova solicitação')">+ Nova solicitação</a>`)+
  `<div class="row" style="margin-bottom:12px"><select style="width:auto"><option>Todas as ações</option>${acoes.map(a=>`<option>${a}</option>`).join('')}</select><select style="width:auto"><option>Todos os status</option><option>Não iniciada</option><option>Em andamento</option><option>Agendado</option><option>Concluído</option><option>Cancelada</option></select></div>
- <div class="card">${tabela(['#','Solicitação','Paciente','Profissional','Criada em','Status','Próx. agendamento',''],PAC.slice(0,12).map((p,i)=>[1040+i,acoes[i%acoes.length],`<a href="#/pacientes/${p.id}">${p.nome}</a>`,PROF[i%6].nome,`${String(20+i%10).padStart(2,'0')}/11`,`<span class="pill">${['Não iniciada','Em andamento','Agendado','Concluído'][i%4]}</span>`,i%4===2?'15/12 10:00':'—','<button class="btn sm" onclick="novoAg()">Agendar</button>']))}</div>
+ <div class="card">${tabela(['#','Solicitação','Paciente','Profissional','Criada em','Status','Próx. agendamento',''],PAC.slice(0,12).map((p,i)=>[1040+i,acoes[i%acoes.length],`<a href="/gestao/pacientes/${p.id}">${p.nome}</a>`,PROF[i%6].nome,`${String(20+i%10).padStart(2,'0')}/11`,`<span class="pill">${['Não iniciada','Em andamento','Agendado','Concluído'][i%4]}</span>`,i%4===2?'15/12 10:00':'—','<button class="btn sm" onclick="novoAg()">Agendar</button>']))}</div>
  <div class="note" style="margin-top:14px">A Jully lê as solicitações abertas e chama o paciente no WhatsApp para agendar (ex.: retorno em 32 dias). ${NOVO}</div>`};
 
 /* ---------- LISTA DE ESPERA ---------- */
@@ -405,9 +414,9 @@ V.espera=()=>{
 /* ---------- PACIENTES ---------- */
 let pTab='basico';
 V.pacientes=(id)=>{
- if(!id){$('#view').innerHTML=head('Pacientes','Pacientes',`<a class="btn" onclick="simula('Relatório de duplicados')">Duplicados</a><a class="btn folha" onclick="location.hash='#/pacientes/1'">+ Novo paciente</a>`)+
+ if(!id){$('#view').innerHTML=head('Pacientes','Pacientes',`<a class="btn" onclick="simula('Relatório de duplicados')">Duplicados</a><a class="btn folha" href="/gestao/pacientes/1">+ Novo paciente</a>`)+
  `<div class="row" style="margin-bottom:12px"><input style="max-width:360px" placeholder="Buscar por nome, CPF, telefone"><select style="width:auto"><option>Todos</option><option>Cadastro incompleto</option><option>Ativos</option><option>Inativos</option></select><select style="width:auto"><option>Todos os convênios</option>${CONV.map(c=>`<option>${c}</option>`).join('')}</select></div>
- <div class="card">${tabela(['Prontuário','Paciente','CPF','Telefone','Convênio','Origem','Cadastro',''],PAC.map(p=>[String(p.id).padStart(5,'0'),`<a href="#/pacientes/${p.id}">${p.nome}</a>`,p.cpf,p.tel,p.conv,p.origem,p.cadastro==='completo'?'<span class="pill s-atendido">Completo</span>':'<span class="pill s-faltou">Incompleto</span>',`<a class="btn sm" href="#/pacientes/${p.id}">Abrir</a>`]))}</div>`;return}
+ <div class="card">${tabela(['Prontuário','Paciente','CPF','Telefone','Convênio','Origem','Cadastro',''],PAC.map(p=>[String(p.id).padStart(5,'0'),`<a href="/gestao/pacientes/${p.id}">${p.nome}</a>`,p.cpf,p.tel,p.conv,p.origem,p.cadastro==='completo'?'<span class="pill s-atendido">Completo</span>':'<span class="pill s-faltou">Incompleto</span>',`<a class="btn sm" href="/gestao/pacientes/${p.id}">Abrir</a>`]))}</div>`;return}
  const p=pac(+id)||PAC[0];
  const abas=[['basico','Básico'],['docs','Documentos'],['contato','Contato e endereço'],['conv','Convênio'],['comp','Complementares'],['resp','Responsável financeiro'],['hist','Histórico'],['fin','Financeiro'],['docsenv','Documentos enviados']];
  const corpo={
@@ -421,7 +430,7 @@ V.pacientes=(id)=>{
   fin:tabela(['Data','Descrição','Valor','Forma','Status'],[['10/10','Bioimpedância','R$ 150,00','PIX','Pago'],['05/09','Consulta particular','R$ 500,00','Cartão 2x','Pago'],['03/12','Orçamento #882 Assessoria','R$ 1.800,00','—','Pendente']]),
   docsenv:tabela(['Data','Documento','Canal','Assinatura'],[['10/10','Declaração de horas','WhatsApp','ICP-Brasil ✔'],['10/10','Pedido de exames','WhatsApp','ICP-Brasil ✔'],['05/09','Receita','WhatsApp','ICP-Brasil ✔']])
  };
- $('#view').innerHTML=head('Ficha do paciente',p.nome,`<a class="btn" onclick="simula('Link de pré-cadastro enviado pelo WhatsApp')">Enviar pré-cadastro</a><a class="btn" href="#/prontuario/${p.id}">Prontuário</a><a class="btn folha" onclick="novoAg()">+ Agendar</a>`)+
+ $('#view').innerHTML=head('Ficha do paciente',p.nome,`<a class="btn" onclick="simula('Link de pré-cadastro enviado pelo WhatsApp')">Enviar pré-cadastro</a><a class="btn" href="/gestao/prontuario/${p.id}">Prontuário</a><a class="btn folha" onclick="novoAg()">+ Agendar</a>`)+
  `<div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="lbl">Atendimentos</div><div class="val">7</div></div><div class="card kpi"><div class="lbl">Faltas</div><div class="val">1</div></div><div class="card kpi"><div class="lbl">Orçamentos</div><div class="val">2</div></div><div class="card kpi"><div class="lbl">Curva ABC</div><div class="val">B</div></div></div>
  <div class="card">${tabs(abas,pTab,"pTabGo")}<div id="pcorpo">${corpo[pTab]}</div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" onclick="simula('Cadastro salvo')">Salvar</button></div></div>`;
  window.pTabGo=k=>{pTab=k;V.pacientes(id)};
@@ -444,7 +453,7 @@ V.prontuario=(id)=>{
   plano:tabela(['Plano','Sessões','Realizadas','Restantes','Status'],[['Assessoria em emagrecimento','12','5','7','<span class="pill">Em tratamento</span>'],['Bioimpedância mensal','6','3','3','<span class="pill">Em tratamento</span>']]),
   anexos:tabela(['Data','Arquivo','Enviado por'],[['28/11','RG (foto)','Paciente pelo WhatsApp'],['28/11','Carteirinha (foto)','Paciente pelo WhatsApp'],['01/12','Exames.pdf','Recepção']])
  };
- $('#view').innerHTML=head('Prontuário eletrônico',p.nome,`<a class="btn" href="#/pacientes/${p.id}">Ficha</a><button class="btn folha" onclick="simula('Atendimento finalizado, paciente liberado e documentos enviados')">Finalizar atendimento</button>`)+
+ $('#view').innerHTML=head('Prontuário eletrônico',p.nome,`<a class="btn" href="/gestao/pacientes/${p.id}">Ficha</a><button class="btn folha" onclick="simula('Atendimento finalizado, paciente liberado e documentos enviados')">Finalizar atendimento</button>`)+
  `<div class="note warn">Área clínica: só médicos e profissionais de saúde acessam. Cada abertura fica registrada (quem, quando, o quê). Ver riscos de CFM e LGPD no plano.</div>
  <div class="pront"><div class="card"><h3>${p.nome}</h3><div class="small"><div>${p.nasc} · ${p.conv}</div><div>Alergia: <b style="color:var(--danger)">Dipirona</b></div></div><h3 style="margin-top:14px">Atendimentos</h3><div class="timeline small"><div class="it"><b>Hoje</b> · ${PROF[0].nome}</div><div class="it">10/10 · Bioimpedância</div><div class="it">05/09 · Faltou</div><div class="it">02/08 · Primeira consulta</div></div></div>
  <div class="card">${tabs(abas,prTab,"prGo")}${corpo[prTab]}</div></div>`;
@@ -454,7 +463,7 @@ V.prontuario=(id)=>{
 /* ---------- CRM ---------- */
 V.crm=()=>{
  const cols=[['Lead novo',6],['Em atendimento (Jully)',9],['Agendamento pendente',4],['Visita confirmada',5],['Consulta realizada',12]];
- $('#view').innerHTML=head('Pacientes',`CRM de leads e WhatsApp ${JA}`,`<a class="btn" onclick="simula('Abriria o CRM atual')">Abrir CRM atual</a>`)+
+ $('#view').innerHTML=head('Pacientes',`CRM de leads e WhatsApp ${JA}`,`<a class="btn" href="/">Abrir CRM atual</a>`)+
  `<div class="note">Esta parte já existe e continua igual: pipeline, conversas do WhatsApp, Jully, avisos ao time e painel geral. A novidade é que o card agora vira paciente e agendamento dentro do mesmo sistema.</div>
  <div class="tw"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">${cols.map(([c,n])=>`<div class="card" style="min-width:220px;flex:1"><h3>${c} <span class="pill">${n}</span></h3>${PAC.slice(n%5,n%5+3).map(p=>`<div style="border:2px solid var(--border);border-radius:10px;padding:8px;margin-bottom:8px"><b style="font-family:Manrope;color:var(--primary)">${p.nome}</b><div class="small muted">${p.origem} · ${p.tel}</div></div>`).join('')}</div>`).join('')}</div></div>`};
 
