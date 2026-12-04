@@ -140,6 +140,14 @@ import {
   CHAVE_PRINT_LEAD_LIGADO, ETAPA_PRINT_LEAD, FERRAMENTA_PRINT, filaComItem, type LeadDoPrint, type LeituraPrint, leadsDoPrint, nomeDoCard, SISTEMA_PRINT,
   textoRecadoPrint,
 } from "../_shared/grupo-print-lead.ts";
+import {
+  agendaParaPrompt, CHAVES_CHECKIN, checkinLigadoPara, type ConsultaCheckin, consultaDoSupportClinic, ETAPA_CHECKIN, FERRAMENTA_CHECKIN,
+  HORAS_HISTORICO_CHECKIN, lerAgendaTeste, lerRespostaCheckin, type MensagemCheckin, montarPromptCheckin, motivoBloqueioCheckin,
+  MS_AGRUPAR_CHECKIN, resolverDia, type RespostaCheckin, TEXTO_CHECKIN_SEGURO,
+} from "../_shared/checkin.ts";
+import { paraWhatsApp } from "../_shared/ia-prompt.ts";
+import { enviarTextoCanal } from "../_shared/whatsapp-envio.ts";
+import { msLeitura } from "../_shared/zapi.ts";
 
 type Provedor = "meta" | "gupshup" | "zapi";
 
@@ -1151,6 +1159,14 @@ async function processarMensagem(
       }
     }
     return { ignored: "numero de vendedor" };
+  }
+
+  // CHECK-IN PELO WHATSAPP (TESTE, 04/12/2026): so os numeros de
+  // crm_ia_config.checkin_numeros_teste. Mensagem de chegada e respondida aqui,
+  // sem tocar em card, agenda ou avisos. Outro assunto segue o fluxo normal.
+  if (!ehEco && !phoneEhLid && canonico && messageId && mensagemFinal && tipo !== "outro") {
+    const r = await tratarCheckinTeste(supabase, canonico, messageId, mensagemFinal);
+    if (r) return r;
   }
 
   let clienteExistente: any = null;
@@ -3091,4 +3107,190 @@ async function processarPayload(URL_SB: string, SR: string, payload: any): Promi
   } else {
     console.log("[ic-meta-webhook] processadas:", resultados.length);
   }
+}
+
+// -------------------------------------------------------------------
+// CHECK-IN PELO WHATSAPP (TESTE, pedido do Fabio em 04/12/2026)
+//
+// So para os numeros de crm_ia_config.checkin_numeros_teste (vazio = desligado).
+// Regras e texto da Jully em _shared/checkin.ts; guia completo em
+// docs/guia-checkin-whatsapp.md.
+// Nao grava em card, agenda, grupo nem avisos: so ia_decisoes_log
+// (etapa checkin_teste). Devolve null quando a mensagem nao e de check-in
+// (o fluxo normal da Jully segue).
+// -------------------------------------------------------------------
+const LOGC = "[ic-meta-webhook][checkin]";
+
+async function logCheckin(sb: Supa, decisao: string, detalhe: Record<string, unknown>, extra: Record<string, unknown> = {}): Promise<number | null> {
+  const { data, error } = await sb.from("ia_decisoes_log")
+    .insert({ etapa_pipeline: ETAPA_CHECKIN, decisao, detalhe, ...extra }).select("id").single();
+  if (error) {
+    console.error(LOGC, "log nao gravado:", error.message);
+    return null;
+  }
+  return data && typeof (data as any).id === "number" ? (data as any).id : null;
+}
+
+function horaLocalCurta(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(d);
+}
+
+// Agenda real do Support Clinic (se o numero for card) + nome do card.
+async function agendaRealCheckin(sb: Supa, tel: string, agora: Date): Promise<{ nome: string | null; consultas: ConsultaCheckin[] }> {
+  const { data: card } = await sb.from("clientes_crm").select("id, nome")
+    .eq("numero_whatsapp", tel).is("deleted_at", null).limit(1).maybeSingle();
+  if (!card) return { nome: null, consultas: [] };
+  const ini = resolverDia("-7", agora)!;
+  const fim = resolverDia("+31", agora)!;
+  const { data: linhas, error } = await sb.from("ic_sc_agendamentos")
+    .select("inicio, tipo, profissional, status")
+    .eq("cliente_crm_id", (card as any).id)
+    .gte("inicio", ini + "T00:00:00-03:00").lt("inicio", fim + "T00:00:00-03:00")
+    .order("inicio").limit(20);
+  if (error) console.error(LOGC, "agenda do Support Clinic ilegivel:", error.message);
+  const consultas = ((linhas as any[]) || []).map(consultaDoSupportClinic).filter((c): c is ConsultaCheckin => !!c);
+  // Nome do card: "Fulana 3460" -> "Fulana"; "Sem nome" nao conta.
+  const nome = String((card as any).nome || "").replace(/\s+\d{4}$/, "").trim();
+  return { nome: nome && !/^sem\s*nome/i.test(nome) ? nome.split(/\s+/)[0] : null, consultas };
+}
+
+async function perguntarCheckinClaude(
+  apiKey: string, modelo: string, sistema: string, ultima: string,
+): Promise<{ resposta: RespostaCheckin | null; tokensIn: number | null; tokensOut: number | null }> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const r = await fetch(ANTHROPIC_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({
+        model: modelo,
+        max_tokens: 1200,
+        system: sistema,
+        tools: [FERRAMENTA_CHECKIN],
+        tool_choice: { type: "auto" },
+        messages: [{ role: "user", content: "Última mensagem do paciente: " + ultima.slice(0, 1500) }],
+      }),
+      signal: ctl.signal,
+    });
+    const data: any = await r.json().catch(() => ({}));
+    const tokensIn = data?.usage?.input_tokens ?? null;
+    const tokensOut = data?.usage?.output_tokens ?? null;
+    if (!r.ok) {
+      console.error(LOGC, "Anthropic devolveu", r.status, String(data?.error?.message || "").slice(0, 200));
+      return { resposta: null, tokensIn, tokensOut };
+    }
+    for (const b of Array.isArray(data.content) ? data.content : []) {
+      if (b && b.type === "tool_use" && b.name === FERRAMENTA_CHECKIN.name) return { resposta: lerRespostaCheckin(b.input), tokensIn, tokensOut };
+    }
+    return { resposta: null, tokensIn, tokensOut };
+  } catch (e) {
+    console.error(LOGC, "IA sem resposta:", e instanceof Error ? e.message : e);
+    return { resposta: null, tokensIn: null, tokensOut: null };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function tratarCheckinTeste(sb: Supa, tel: string, messageId: string, texto: string): Promise<Record<string, unknown> | null> {
+  const { data: cfgLinhas, error: errCfg } = await sb.from("crm_ia_config").select("chave, valor").in("chave", CHAVES_CHECKIN);
+  if (errCfg) {
+    console.error(LOGC, "config ilegivel:", errCfg.message);
+    return null;
+  }
+  const cfg: Record<string, string> = {};
+  for (const r of (cfgLinhas as any[]) || []) cfg[r.chave] = String(r.valor ?? "").trim();
+  if (!checkinLigadoPara(cfg, tel)) return null;
+
+  // 1) Guarda a mensagem (historico do check-in). Sem log, segue o fluxo normal.
+  const entradaId = await logCheckin(sb, "entrada", { tel, message_id: messageId, texto: texto.slice(0, 1000) });
+  if (entradaId === null) return null;
+
+  // 2) Mensagens seguidas: responde so a ultima, com todas no historico.
+  await esperar(MS_AGRUPAR_CHECKIN);
+  const { data: depois } = await sb.from("ia_decisoes_log").select("id")
+    .eq("etapa_pipeline", ETAPA_CHECKIN).eq("decisao", "entrada").eq("detalhe->>tel", tel).gt("id", entradaId).limit(1);
+  if (depois && (depois as any[]).length) return { checkin: "agrupada" };
+
+  const agora = new Date();
+  const desde = new Date(agora.getTime() - HORAS_HISTORICO_CHECKIN * 3600000).toISOString();
+  const { data: histLinhas } = await sb.from("ia_decisoes_log").select("decisao, detalhe, criado_em")
+    .eq("etapa_pipeline", ETAPA_CHECKIN).in("decisao", ["entrada", "respondido"]).eq("detalhe->>tel", tel)
+    .gte("criado_em", desde).order("id", { ascending: true }).limit(40);
+  const historico: MensagemCheckin[] = [];
+  const ultimas: string[] = [];
+  for (const l of (histLinhas as any[]) || []) {
+    const em = horaLocalCurta(l.criado_em);
+    if (l.decisao === "entrada") {
+      historico.push({ de: "paciente", texto: String(l.detalhe?.texto || ""), em });
+      ultimas.push(String(l.detalhe?.texto || ""));
+    } else {
+      for (const b of Array.isArray(l.detalhe?.baloes) ? l.detalhe.baloes : []) historico.push({ de: "jully", texto: String(b), em });
+      ultimas.length = 0;
+    }
+  }
+  // Mensagens do paciente ainda sem resposta (a rajada), em ordem.
+  const ultima = (ultimas.length ? ultimas : [texto]).join("\n");
+
+  // 3) Agenda: ficticia do teste + real do Support Clinic.
+  const teste = lerAgendaTeste(cfg.checkin_agenda_teste, agora);
+  const real = await agendaRealCheckin(sb, tel, agora);
+  const consultas = [...teste.consultas, ...real.consultas];
+  const paciente = teste.paciente || real.nome;
+  const sistema = montarPromptCheckin({ agora, paciente, agenda: agendaParaPrompt(consultas, agora), historico });
+
+  // 4) IA.
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY") || "";
+  const modelo = cfg.modelo || "claude-sonnet-5-5";
+  const inicio = Date.now();
+  const ia = apiKey
+    ? await perguntarCheckinClaude(apiKey, modelo, sistema, ultima)
+    : { resposta: null, tokensIn: null, tokensOut: null };
+  if (!apiKey) console.error(LOGC, "ANTHROPIC_API_KEY ausente");
+  const latencia = Date.now() - inicio;
+
+  if (ia.resposta && !ia.resposta.eCheckin) {
+    await logCheckin(sb, "nao_e_checkin", { tel, message_id: messageId }, { modelo, latencia_ms: latencia, tokens_entrada: ia.tokensIn, tokens_saida: ia.tokensOut });
+    return null; // outro assunto: a Jully de sempre responde
+  }
+
+  // 5) Trava final.
+  let baloes = ia.resposta ? ia.resposta.baloes.map(paraWhatsApp).filter(Boolean) : [];
+  const bloqueio = baloes.length ? motivoBloqueioCheckin(baloes) : "sem_resposta_da_ia";
+  if (bloqueio) baloes = [...TEXTO_CHECKIN_SEGURO];
+
+  // 6) Envio como pessoa: le, digita, um balao por vez (5 a 10 s entre eles).
+  const canal = await canalDaCasa(sb, LOGC);
+  let enviados = 0;
+  if (canal) {
+    const zapi = canal.provedor === "zapi" ? { instancia: canal.instancia, token: canal.token, clientToken: canal.clientToken } : null;
+    if (zapi) await lerMensagemZapi(zapi, tel, messageId, LOGC);
+    await esperar(msLeitura(ultima.length));
+    for (let i = 0; i < baloes.length; i++) {
+      if (i > 0) await esperar(1000 + Math.floor(Math.random() * 1500));
+      const r = zapi
+        ? await enviarTextoZapi({ canal: zapi, para: tel, texto: baloes[i], prefixoLog: LOGC, delayTyping: segundosDigitando(baloes[i]) })
+        : await enviarTextoCanal(canal, tel, baloes[i], LOGC);
+      if (!r.ok) break;
+      enviados++;
+    }
+  } else {
+    console.error(LOGC, "sem canal de envio");
+  }
+
+  // 7) Log (no teste, avisar_equipe fica so aqui: nada vai ao grupo nem ao time).
+  await logCheckin(sb, "respondido", {
+    tel,
+    message_id: messageId,
+    situacao: ia.resposta ? ia.resposta.situacao : null,
+    baloes,
+    avisar_equipe: ia.resposta ? ia.resposta.avisarEquipe : null,
+    bloqueio,
+    enviados,
+  }, {
+    modelo, latencia_ms: latencia, tokens_entrada: ia.tokensIn, tokens_saida: ia.tokensOut, resposta_enviada: enviados === baloes.length,
+  });
+  return { checkin: ia.resposta ? ia.resposta.situacao : "seguro", enviados };
 }
