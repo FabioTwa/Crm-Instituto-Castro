@@ -8,7 +8,7 @@
   "rewrites": [
     {
       "source": "/gestao/:tela*",
-      "destination": "/gestao.html"
+      "destination": "/gestao"
     }
   ],
   "headers": [

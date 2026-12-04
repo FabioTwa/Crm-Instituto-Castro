@@ -35,7 +35,8 @@ const VERCEL = JSON.parse(fs.readFileSync(path.join(RAIZ, 'vercel.json'), 'utf8'
 function reescrever(p) {
     for (const r of VERCEL.rewrites || []) {
         const re = new RegExp('^' + r.source.replace(/:[a-z]+\*/g, '.*') + '$');
-        if (re.test(p)) return r.destination;
+        // Com cleanUrls, o destino "/gestao" é o arquivo gestao.html.
+        if (re.test(p)) return /\.[a-z]+$/.test(r.destination) ? r.destination : r.destination + '.html';
     }
     if (p === '/gestao' || p === '/totem') return p + '.html';
     return p;
