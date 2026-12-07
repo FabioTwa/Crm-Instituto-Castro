@@ -26,9 +26,17 @@ const RE_SEM_RETORNO = new RegExp(
   ].join("|") + ")\\b",
 );
 
-// Insatisfacao clara com o atendimento.
+// Insatisfacao clara com o atendimento: estes termos so falam do atendimento.
 const RE_INSATISFACAO =
-  /\b(quero reclamar|vou reclamar|reclamacao|absurdo|que absurdo|pessimo atendimento|pessimo|pessima|horrivel|procon|reclame aqui|processar|advogad[oa]|insatisfeit[oa]|descaso|falta de respeito|desrespeito|pouco caso|vergonha|decepcionad[oa]|decepcao|palhacada|brincadeira com|enrolando|enrolacao|desorganiza\w*)\b/;
+  /\b(quero reclamar|vou reclamar|reclamacao|pessimo atendimento|procon|reclame aqui|processar|advogad[oa]|descaso|falta de respeito|desrespeito|pouco caso|palhacada|enrolando|enrolacao)\b/;
+
+// Termos genericos ("horrivel", "pessimo", "vergonha"...) tambem descrevem a
+// saude do paciente ("passo mal, e horrivel isso", caso de 06/12). So contam
+// quando a mesma mensagem fala do atendimento/retorno.
+const RE_INSATISFACAO_GENERICA =
+  /\b(absurdo|que absurdo|pessimo|pessima|horrivel|insatisfeit[oa]|vergonha|decepcionad[oa]|decepcao|brincadeira com|desorganiza\w*)\b/;
+const RE_FALA_DO_ATENDIMENTO =
+  /\b(atendimento|atendente|atender|atenderam|atendem|responde\w*|resposta|retorno|retornar|ligaram|ligacao|demora\w*|esperando|aguardando|voces|instituto|clinica|equipe|recepcao|secretaria|agendamento|agendar|remarcar|desmarcar|cancelaram|marcaram)\b/;
 
 // "nao e reclamacao", "sem reclamacao": nao conta.
 const NEGADA = /(?:^|\s)(?:nao (?:e|eh|foi|tenho|quero)|sem|nenhuma?)\s+(?:\w+\s+){0,1}$/;
@@ -51,6 +59,10 @@ export function detectarReclamacao(textoOriginal: string): Reclamacao | null {
   if (sem) return { motivo: "sem_retorno", termo: sem };
   const ins = achar(t, RE_INSATISFACAO);
   if (ins) return { motivo: "insatisfacao", termo: ins };
+  if (RE_FALA_DO_ATENDIMENTO.test(t)) {
+    const gen = achar(t, RE_INSATISFACAO_GENERICA);
+    if (gen) return { motivo: "insatisfacao", termo: gen };
+  }
   return null;
 }
 

@@ -27,6 +27,22 @@ Deno.test("detectarReclamacao: mensagens comuns nao contam", () => {
   ]) assertEquals(detectarReclamacao(t), null, t);
 });
 
+Deno.test("detectarReclamacao: termo generico sobre a saude nao conta (caso de 06/12)", () => {
+  for (const t of [
+    "eu passo muito mal com esse peso, tenho fadiga, falta de ar, eu não durmo de noite, é horrível isso",
+    "Tenho vergonha do meu corpo",
+    "Estou insatisfeita com meu peso",
+    "me sinto péssima",
+  ]) assertEquals(detectarReclamacao(t), null, t);
+});
+
+Deno.test("detectarReclamacao: termo generico sobre o atendimento conta", () => {
+  assertEquals(detectarReclamacao("Atendimento horrível")?.motivo, "insatisfacao");
+  assertEquals(detectarReclamacao("Que vergonha, vocês não sabem atender")?.motivo, "insatisfacao");
+  assertEquals(detectarReclamacao("Péssimo, vocês demoram demais")?.motivo, "insatisfacao");
+  assertEquals(detectarReclamacao("Estou decepcionada com a clínica")?.motivo, "insatisfacao");
+});
+
 Deno.test("contextoReclamacao: so com o que esta no CRM", () => {
   const c = contextoReclamacao({ pedidoEm: "2026-11-23T18:41:00Z", agendamento: null, callcenter: "551120208098" });
   assertStringIncludes(c, "Em 23/11, às 15h41, eu passei o pedido de agendamento ao time");
