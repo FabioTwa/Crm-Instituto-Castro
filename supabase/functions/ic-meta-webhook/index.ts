@@ -148,6 +148,7 @@ import {
 import { paraWhatsApp } from "../_shared/ia-prompt.ts";
 import { enviarTextoCanal } from "../_shared/whatsapp-envio.ts";
 import { msLeitura } from "../_shared/zapi.ts";
+import { numerosTeste } from "../_shared/ia-teste.ts";
 
 type Provedor = "meta" | "gupshup" | "zapi";
 
@@ -1779,6 +1780,8 @@ Deno.serve(async (req: Request) => {
         if (new Date().getUTCSeconds() < 30) dispararEncerramentoInativas(createClient(URL_SB, SR, { auth: { persistSession: false } }));
         // Pendencias do Instituto no grupo: uma mensagem por dia (SQL 52).
         dispararAvisoDiarioGrupo(createClient(URL_SB, SR, { auth: { persistSession: false } }));
+        // Mensagem avulsa a fornecedor (crm_ia_config.envio_avulso), no maximo uma.
+        dispararEnvioAvulso(createClient(URL_SB, SR, { auth: { persistSession: false } }));
         return json(await varrerPendentes(URL_SB, SR));
       }
     }
@@ -2724,6 +2727,69 @@ async function rodadaPendencias(sb: Supa): Promise<void> {
   await alertasReclamacao(sb).catch((e) => console.error(LOGG, "erro no alerta de reclamacao:", e));
   await avisoDiarioGrupo(sb).catch((e) => console.error(LOGG, "erro no aviso do dia:", e));
   await avisoTime(sb).catch((e) => console.error(LOGG, "erro no aviso ao time:", e));
+}
+
+// ===================================================================
+// ENVIO AVULSO A FORNECEDOR (pedido do Fabio, 08/12/2026)
+// Uma mensagem unica, do numero da clinica, para um numero de fornecedor
+// (ex.: suporte do Support Clinic). Pedido em crm_ia_config.envio_avulso:
+//   {"enviar": true, "para": "553136687955", "texto": "..."}
+// Travas:
+//   - so vai para numero que esta em crm_ia_config.numeros_sem_ia (a Jully nao
+//     atende esses numeros), entao nunca alcanca paciente;
+//   - so uma vez: antes de enviar, a chave e regravada com enviar=false e
+//     enviado_em (update condicionado ao valor lido; quem perde a corrida sai);
+//   - o resultado fica na propria chave (resultado.ok / status / erro).
+// ===================================================================
+const LOGA = "[envio-avulso]";
+
+async function rodadaEnvioAvulso(sb: Supa): Promise<void> {
+  const { data, error } = await sb.from("crm_ia_config").select("chave, valor")
+    .in("chave", ["envio_avulso", "numeros_sem_ia"]);
+  if (error) {
+    console.error(LOGA, "config ilegivel:", error.message);
+    return;
+  }
+  const cfg: Record<string, string> = {};
+  for (const r of (data as any[]) || []) cfg[r.chave] = String(r.valor ?? "");
+  const bruto = cfg.envio_avulso;
+  if (!bruto) return;
+  let pedido: any = null;
+  try { pedido = JSON.parse(bruto); } catch (_e) { return; }
+  if (!pedido || typeof pedido !== "object" || pedido.enviar !== true || pedido.enviado_em) return;
+
+  const para = canonicoTelefone(String(pedido.para || ""));
+  const texto = String(pedido.texto || "").trim();
+  const permitido = !!para && numerosTeste(cfg.numeros_sem_ia).includes(para);
+  const valido = permitido && texto.length > 0 && texto.length <= 4000;
+  const travado = { ...pedido, enviar: false, enviado_em: new Date().toISOString() };
+  const { data: up, error: errUp } = await sb.from("crm_ia_config")
+    .update({ valor: JSON.stringify(valido ? travado : { ...travado, enviado_em: null, resultado: { ok: false, erro: permitido ? "texto_invalido" : "destino_fora_de_numeros_sem_ia" } }) })
+    .eq("chave", "envio_avulso").eq("valor", bruto).select("chave");
+  if (errUp) {
+    console.error(LOGA, "trava falhou:", errUp.message);
+    return;
+  }
+  if (!up || !(up as any[]).length || !valido) return;
+
+  const canal = await canalDaCasa(sb, LOGA);
+  let resultado: Record<string, unknown>;
+  if (!canal) {
+    resultado = { ok: false, erro: "sem_canal" };
+  } else {
+    const r = await enviarAvisoInterno(sb, canal, para, texto, LOGA);
+    resultado = { ok: r.ok, status: r.status, via: r.via ?? null, erro: r.ok ? null : (r.mensagemMeta ?? null) };
+  }
+  console.log(LOGA, "final", para.slice(-4), JSON.stringify(resultado));
+  const { error: errFim } = await sb.from("crm_ia_config")
+    .update({ valor: JSON.stringify({ ...travado, resultado }) }).eq("chave", "envio_avulso");
+  if (errFim) console.error(LOGA, "resultado nao gravado:", errFim.message);
+}
+
+function dispararEnvioAvulso(sb: Supa): void {
+  const trabalho = rodadaEnvioAvulso(sb).catch((e) => console.error(LOGA, "falhou:", e));
+  const espera = (globalThis as any).EdgeRuntime?.waitUntil;
+  if (typeof espera === "function") espera.call((globalThis as any).EdgeRuntime, trabalho);
 }
 
 function dispararAvisoDiarioGrupo(sb: Supa): void {
