@@ -89,7 +89,7 @@ p{margin:0;font-size:19px;color:#3D4152}
 .appt .d b{display:block;font:700 19px/1.25 Manrope,sans-serif;color:var(--ink)}
 .appt .d span{font-size:15px;color:var(--muted)}
 .chip{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#EAF0F8;color:var(--blue)}
-.chip.endo{background:#F1ECFA;color:#5B3FA0}
+.chip.endo{background:#F1ECFA;color:#5B3FA0}.chip.cir{background:#EAF6F0;color:#1E6B47}.chip.fem{background:#FBEAF2;color:#9A2E63}
 .box{flex:none;width:36px;height:36px;border-radius:10px;border:2px solid var(--line);display:grid;place-items:center;color:#fff}
 .appt.sel .box{background:var(--teal);border-color:var(--teal)}
 .rows{display:grid;gap:10px}
@@ -210,7 +210,8 @@ p{margin:0;font-size:19px;color:#3D4152}
       </div>
     </div>
   </div>
-  <div class="note">Simulação do totem de check-in. <b>Dados de paciente fictícios.</b> Os QR Codes são reais: abrem o WhatsApp da Jully, o Instagram e o site do Instituto Castro. Para testar, digite qualquer CPF válido ou toque em "Usar CPF de exemplo".</div>
+  <div class="note">Simulação do totem de check-in (versão 1: só check-in). <b>Dados de paciente fictícios.</b> Agenda lida do nosso banco, atualizada às <span id="agenda-atualizada">--:--</span> (Support Clinic e Clínica nas Nuvens). Teste com "Usar CPF de exemplo" ou buscando pelo nome (letra A, B ou C). Os QR Codes são reais e abrem o WhatsApp da Jully. Os avisos aparecem na <a href="/gestao/recepcao">tela da equipe</a>.</div>
+
 </div>
 
 <template id="qr-checkin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 53 53" class="segno"><path class="qrline" stroke="#0e0e25" d="M2 2.5h7m6 0h1m2 0h4m1 0h1m2 0h6m2 0h1m1 0h1m5 0h1m1 0h7m-49 1h1m5 0h1m5 0h1m1 0h1m2 0h2m1 0h1m1 0h3m3 0h1m1 0h4m1 0h1m1 0h4m1 0h1m5 0h1m-49 1h1m1 0h3m1 0h1m1 0h4m1 0h1m2 0h2m2 0h1m1 0h1m1 0h7m1 0h1m2 0h1m3 0h2m1 0h1m1 0h3m1 0h1m-49 1h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h1m4 0h1m5 0h1m1 0h2m9 0h1m2 0h1m2 0h1m1 0h3m1 0h1m-49 1h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h1m1 0h2m1 0h10m1 0h1m1 0h4m3 0h1m4 0h1m1 0h3m1 0h1m-49 1h1m5 0h1m1 0h3m4 0h1m4 0h1m1 0h1m3 0h2m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m3 0h1m5 0h1m-49 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-41 1h1m5 0h1m1 0h1m1 0h3m1 0h1m3 0h3m3 0h2m1 0h1m2 0h2m-40 1h1m1 0h5m2 0h1m1 0h2m2 0h1m1 0h1m1 0h8m2 0h3m1 0h2m1 0h1m1 0h1m1 0h1m1 0h5m-44 1h1m1 0h1m4 0h4m1 0h5m5 0h1m2 0h3m1 0h2m1 0h3m3 0h4m1 0h1m1 0h1m-49 1h2m2 0h1m1 0h1m2 0h3m5 0h1m1 0h1m3 0h1m1 0h3m1 0h1m1 0h1m2 0h8m4 0h3m-49 1h1m3 0h1m2 0h3m4 0h3m1 0h2m1 0h1m4 0h1m1 0h6m1 0h1m1 0h1m2 0h1m3 0h2m1 0h2m-49 1h1m4 0h2m1 0h1m3 0h1m1 0h1m3 0h2m2 0h1m1 0h1m2 0h1m1 0h2m2 0h1m2 0h2m1 0h2m2 0h1m1 0h4m-44 1h1m1 0h1m1 0h7m5 0h1m3 0h1m4 0h1m4 0h2m2 0h1m2 0h1m2 0h1m1 0h1m-48 1h2m1 0h4m1 0h3m1 0h1m3 0h1m2 0h1m4 0h1m1 0h1m2 0h1m4 0h5m4 0h1m1 0h4m-49 1h3m2 0h1m1 0h1m1 0h2m3 0h5m2 0h1m3 0h1m4 0h2m1 0h1m2 0h2m2 0h1m1 0h1m2 0h1m2 0h1m-49 1h3m3 0h1m1 0h1m3 0h2m4 0h3m3 0h2m1 0h1m1 0h2m5 0h1m2 0h1m1 0h1m1 0h1m2 0h1m-47 1h2m1 0h3m1 0h2m1 0h2m2 0h2m1 0h1m1 0h1m2 0h2m1 0h1m4 0h2m1 0h1m2 0h2m4 0h1m1 0h1m2 0h1m-48 1h3m1 0h1m1 0h1m1 0h5m1 0h1m1 0h4m6 0h2m1 0h2m5 0h1m1 0h2m5 0h1m2 0h1m-49 1h3m1 0h1m2 0h2m1 0h2m2 0h1m1 0h1m1 0h2m3 0h1m3 0h2m1 0h1m1 0h2m1 0h1m1 0h3m1 0h1m1 0h2m2 0h2m-49 1h2m2 0h1m1 0h1m2 0h1m1 0h4m3 0h4m1 0h3m3 0h3m4 0h1m1 0h4m4 0h3m-49 1h5m3 0h3m1 0h1m3 0h1m4 0h2m1 0h1m5 0h1m1 0h2m1 0h3m3 0h5m-44 1h1m1 0h5m4 0h4m3 0h7m2 0h1m4 0h3m1 0h1m1 0h5m2 0h2m-47 1h3m3 0h3m1 0h1m3 0h1m1 0h1m3 0h1m3 0h3m4 0h1m3 0h1m2 0h1m3 0h2m-46 1h2m1 0h2m1 0h1m1 0h1m1 0h3m1 0h1m3 0h1m2 0h2m1 0h1m1 0h1m4 0h1m4 0h2m2 0h1m1 0h1m1 0h1m1 0h2m-45 1h2m3 0h2m3 0h1m2 0h1m1 0h2m2 0h1m3 0h2m2 0h1m2 0h1m1 0h3m1 0h2m3 0h1m-45 1h9m5 0h1m2 0h3m2 0h6m5 0h2m3 0h7m3 0h1m-49 1h1m1 0h2m1 0h1m2 0h2m1 0h2m2 0h2m1 0h2m1 0h1m3 0h1m2 0h1m1 0h4m1 0h1m4 0h2m3 0h1m1 0h1m-47 1h1m1 0h5m3 0h1m1 0h2m1 0h1m1 0h1m4 0h3m1 0h1m8 0h1m1 0h5m1 0h1m1 0h1m1 0h1m-47 1h2m3 0h1m1 0h1m2 0h2m3 0h1m1 0h3m2 0h1m3 0h1m1 0h2m3 0h1m3 0h5m1 0h1m-46 1h2m3 0h2m1 0h1m1 0h1m2 0h2m1 0h3m1 0h1m2 0h3m3 0h1m1 0h1m2 0h2m1 0h3m1 0h5m1 0h2m-49 1h5m2 0h1m1 0h2m5 0h1m2 0h2m1 0h1m1 0h1m1 0h2m1 0h1m4 0h1m1 0h3m1 0h1m2 0h2m3 0h1m-49 1h1m1 0h5m2 0h3m1 0h1m4 0h1m1 0h1m1 0h2m1 0h1m2 0h1m2 0h4m1 0h6m1 0h4m1 0h1m-47 1h2m1 0h1m1 0h6m1 0h1m2 0h3m3 0h3m1 0h3m2 0h1m1 0h1m2 0h1m1 0h3m1 0h1m-44 1h1m3 0h1m1 0h1m1 0h1m4 0h1m2 0h2m1 0h1m1 0h5m2 0h1m1 0h4m1 0h1m1 0h4m1 0h1m2 0h1m2 0h1m-47 1h2m3 0h2m2 0h1m1 0h2m1 0h1m1 0h3m2 0h2m1 0h3m1 0h4m3 0h2m8 0h1m-48 1h1m3 0h5m1 0h3m1 0h3m1 0h3m1 0h1m8 0h1m4 0h2m1 0h1m1 0h4m1 0h1m1 0h1m-48 1h2m1 0h1m3 0h4m2 0h1m1 0h1m1 0h1m2 0h4m1 0h3m1 0h2m1 0h1m1 0h3m3 0h2m2 0h1m-45 1h1m3 0h3m1 0h1m4 0h1m1 0h2m1 0h1m2 0h2m1 0h1m1 0h1m1 0h1m1 0h1m2 0h3m1 0h3m1 0h2m3 0h2m-48 1h3m3 0h1m1 0h1m2 0h3m3 0h2m4 0h1m1 0h1m1 0h5m2 0h1m1 0h2m1 0h2m1 0h1m1 0h1m2 0h1m-49 1h3m3 0h1m4 0h2m1 0h1m3 0h1m1 0h1m1 0h6m1 0h2m4 0h2m2 0h8m1 0h1m-41 1h3m2 0h1m1 0h3m4 0h1m3 0h3m1 0h1m1 0h2m2 0h2m2 0h1m3 0h2m1 0h1m-48 1h7m3 0h6m2 0h1m2 0h2m1 0h1m1 0h2m1 0h1m4 0h2m2 0h1m1 0h1m1 0h1m1 0h3m1 0h1m-49 1h1m5 0h1m1 0h2m4 0h3m1 0h5m3 0h1m1 0h1m1 0h3m7 0h1m3 0h2m1 0h1m-48 1h1m1 0h3m1 0h1m1 0h3m3 0h2m3 0h1m1 0h7m2 0h1m5 0h1m3 0h5m1 0h1m1 0h1m-49 1h1m1 0h3m1 0h1m1 0h1m1 0h1m2 0h1m2 0h2m3 0h3m1 0h3m1 0h3m3 0h3m1 0h6m3 0h1m-49 1h1m1 0h3m1 0h1m1 0h3m2 0h2m1 0h2m1 0h1m1 0h1m1 0h2m1 0h1m2 0h1m2 0h5m1 0h1m3 0h2m1 0h1m-46 1h1m5 0h1m2 0h2m1 0h2m1 0h1m5 0h1m1 0h4m3 0h2m1 0h1m7 0h2m5 0h1m-49 1h7m1 0h3m3 0h1m2 0h1m2 0h1m2 0h2m2 0h1m1 0h2m5 0h3m1 0h1m4 0h4"/></svg></template>
@@ -230,26 +231,56 @@ const I={
  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
  chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/></svg>',
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
- back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+ desk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg>'
 };
-/* Paciente fictício: qualquer CPF válido encontra esta agenda de exemplo */
-const PAC={nome:'Ana Paula',completo:'Ana Paula Ribeiro (exemplo)',tel:'(11) 9 •••• - 4821',conv:'Amil',token:true,
- consultas:[
-  {h:'10:30',prof:'Consulta com cirurgião',det:'Cirurgia do aparelho digestivo',marca:'Instituto Castro',cls:'',sala:'1º andar, sala de espera A'},
-  {h:'11:15',prof:'Consulta de endocrinologia',det:'Retorno',marca:'Endocrinologia',cls:'endo',sala:'2º andar, sala de espera B'}]};
-let S={tela:'inicio',cpf:'',nome:'',sel:[0,1],erro:''};
-const IDLE=45;let idleLeft=IDLE;
+/* Decisões do Fabio (08/12/2026), versão 1 do totem:
+   - só check-in (dados e cadastro ficam com a Jully, antes da consulta, pelo WhatsApp);
+   - identificação por CPF ou por nome (lista com nome parcialmente escondido, só quem tem consulta hoje);
+   - a agenda vem do nosso banco (atualizado a cada poucos minutos pela máquina dedicada no Support Clinic
+     e pela API do Clínica nas Nuvens, para a Mais Cirurgia); o totem não fala direto com esses sistemas;
+   - um único check-in marca presença em todas as consultas do dia;
+   - convênio com token: o paciente segue para o tablet do token, na recepção;
+   - fim de consulta: QR Code na mesa do médico (abre a Jully) ou retorno à recepção;
+   - declaração de horas: QR que abre a Jully, que envia o documento (o paciente não espera na tela);
+   - sem horário marcado: vai direto à recepção, com aviso na tela da equipe.
+   Pacientes FICTÍCIOS. Os avisos para a tela da equipe (/gestao/recepcao) ficam só neste navegador (localStorage). */
+const HOJE=[
+ {id:'p1',nome:'Ana Paula Ribeiro',cpf:'52998224725',conv:'Amil',token:true,primeira:false,
+  consultas:[{h:'10:30',esp:'Cirurgia do aparelho digestivo',tipo:'Consulta',marca:'Instituto Castro',cls:'',agenda:'Support Clinic',local:'2º andar'},
+             {h:'11:15',esp:'Endocrinologia',tipo:'Retorno',marca:'Endocrinologia',cls:'endo',agenda:'Support Clinic',local:'2º andar'}]},
+ {id:'p2',nome:'Bruno Henrique Lima',cpf:'11144477735',conv:'Particular',token:false,primeira:false,
+  consultas:[{h:'11:00',esp:'Cirurgia plástica',tipo:'Pós-operatório',marca:'Mais Cirurgia',cls:'cir',agenda:'Clínica nas Nuvens',local:'recepção da Mais Cirurgia'}]},
+ {id:'p3',nome:'Carla Souza Mendes',cpf:'39053344705',conv:'Bradesco Saúde',token:true,primeira:true,
+  consultas:[{h:'14:00',esp:'Ginecologia',tipo:'Primeira consulta',marca:'Mais Fêmea',cls:'fem',agenda:'Support Clinic',local:'2º andar'}]},
+ {id:'p4',nome:'Ana Beatriz Costa',cpf:'86288366757',conv:'Particular',token:false,primeira:false,
+  consultas:[{h:'15:30',esp:'Nutrição',tipo:'Retorno',marca:'Instituto Castro',cls:'',agenda:'Support Clinic',local:'2º andar'}]}
+];
+const AGENDA_ATUALIZADA=(()=>{const d=new Date(Date.now()-2*60000);return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})})();
+let S={tela:'inicio',cpf:'',nome:'',pac:null,erro:'',via:''};
+const IDLE=45,IDLE_CURTO=20;let idleMax=IDLE,idleLeft=IDLE;
 
+function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function cpfMask(d){let o=d.slice(0,3);if(d.length>3)o+='.'+d.slice(3,6);if(d.length>6)o+='.'+d.slice(6,9);if(d.length>9)o+='-'+d.slice(9,11);return o}
 function cpfOk(d){if(!/^\d{11}$/.test(d)||/^(\d)\1{10}$/.test(d))return false;
  for(const n of [9,10]){let s=0;for(let i=0;i<n;i++)s+=+d[i]*(n+1-i);let r=(s*10)%11;if(r===10)r=0;if(r!==+d[n])return false}return true}
+/* LGPD: na lista por nome, só o primeiro nome aparece inteiro; os outros ficam com a inicial e pontos */
+function mascara(n){const p=n.split(/\s+/);return p.map((x,i)=>i===0?x:x[0]+'•'.repeat(Math.min(5,Math.max(3,x.length-1)))).join(' ')}
+function primeiro(n){return n.split(/\s+/)[0]}
+function semAcento(t){return t.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase()}
+function horaAgora(){return new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
+function hm(h){return h.replace(':00','h').replace(':','h')}
+
+/* Aviso para a tela da equipe (simulação local; no sistema real vai para o banco) */
+const CHAVE='ic_demo_totem_eventos';
+function avisar(tipo,extra){try{const l=JSON.parse(localStorage.getItem(CHAVE)||'[]');l.push(Object.assign({tipo,hora:horaAgora(),em:Date.now()},extra||{}));localStorage.setItem(CHAVE,JSON.stringify(l.slice(-40)))}catch(e){}}
 
 const T={
  inicio:()=>`
   <div class="hero"><h1>Olá! Seja bem-vindo(a) ao Instituto Castro.</h1><p style="margin-top:12px">Faça seu check-in aqui e avisamos a equipe que você chegou.</p></div>
   <button class="btn pri" data-go="cpf"><span class="ico">${I.check}</span><span>Fazer check-in<small>Tenho consulta marcada hoje</small></span></button>
-  <button class="btn" data-go="agendar"><span class="ico">${I.cal}</span><span>Não tenho horário marcado<small>Agende pelo WhatsApp com a Jully</small></span></button>
-  <button class="btn" data-go="docs"><span class="ico">${I.doc}</span><span>Declaração de horas e documentos<small>Receba no seu WhatsApp</small></span></button>
+  <button class="btn" data-go="semhorario"><span class="ico">${I.desk}</span><span>Não tenho horário marcado<small>Avisamos a recepção para atender você</small></span></button>
+  <button class="btn" data-go="docs"><span class="ico">${I.doc}</span><span>Declaração de horas<small>A Jully envia no seu WhatsApp</small></span></button>
   <div class="grow"></div>
   <div class="qrrow">
    <div class="qrmini"><div class="qr">${qr('jully')}</div>Fale com a Jully<br>no WhatsApp</div>
@@ -268,94 +299,96 @@ const T={
   <div class="grow"></div>
   <button class="btn ghost" data-go="nome">Prefiro buscar pelo nome</button>
   ${voltar()}`},
- nome:()=>`
+ nome:()=>{const q=semAcento(S.nome.trim());const lista=q?HOJE.filter(p=>semAcento(p.nome).startsWith(q)):[];return `
   ${steps(1)}
-  <h2>Digite seu nome completo</h2>
-  <div class="field txt on">${S.nome||'<span class="ph">Nome e sobrenome</span>'}<i class="caret"></i></div>
-  ${S.erro?`<div class="msg err">${S.erro}</div>`:''}
+  <h2>Digite as primeiras letras do seu nome</h2>
+  <div class="field txt on">${S.nome?esc(S.nome):'<span class="ph">Ex.: A</span>'}<i class="caret"></i></div>
+  ${q?(lista.length?`<p class="sub">Toque no seu nome. Aparecem só as pessoas com consulta hoje.</p><div class="rows">${lista.map(p=>`<button class="appt" data-p="${p.id}"><span class="d"><b>${esc(mascara(p.nome))}</b></span><span class="box" style="border:0;color:var(--teal)">${I.check}</span></button>`).join('')}</div>`
+   :`<div class="msg warn">Nenhum nome com consulta hoje começa assim. Confira as letras ou procure a recepção.</div>`):''}
   <div class="abc">${'QWERTYUIOPASDFGHJKLÇZXCVBNM'.split('').map(l=>`<button class="key" data-l="${l}">${l}</button>`).join('')}
-   <button class="key w2" data-l="del" aria-label="Apagar">⌫</button><button class="key w4" data-l=" ">espaço</button><button class="key ok w4" data-l="ok" ${S.nome.trim().length>=3?'':'disabled'}>Buscar</button></div>
-  <button class="link" data-exn="1">Usar nome de exemplo</button>
+   <button class="key w2" data-l="del" aria-label="Apagar">⌫</button><button class="key w4" data-l=" ">espaço</button><button class="key w4" data-l="limpar">Limpar</button></div>
   <div class="grow"></div>
   <button class="btn ghost" data-go="cpf">Buscar pelo CPF</button>
-  ${voltar()}`,
- consultas:()=>`
+  ${voltar()}`},
+ consultas:()=>{const p=S.pac,n=p.consultas.length;return `
   ${steps(2)}
-  <h2>Olá, ${PAC.nome}! Encontramos ${PAC.consultas.length} consultas hoje.</h2>
-  <p class="sub">Toque para marcar em quais você vai fazer o check-in agora.</p>
-  <div class="rows">${PAC.consultas.map((c,i)=>`<button class="appt ${S.sel.includes(i)?'sel':''}" data-c="${i}"><span class="t">${c.h}</span><span class="d"><b>${c.prof}</b><span>${c.det} · ${PAC.conv}</span><br><span class="chip ${c.cls}">${c.marca}</span></span><span class="box">${S.sel.includes(i)?I.check:''}</span></button>`).join('')}</div>
-  ${PAC.token?`<div class="msg warn">Seu convênio pede o token do aplicativo da ${PAC.conv}. Tenha o celular em mãos: a recepção vai pedir o código.</div>`:''}
+  <h2>Olá, ${esc(primeiro(p.nome))}! ${n>1?`Você tem ${n} consultas hoje.`:'Encontramos sua consulta de hoje.'}</h2>
+  <div class="rows">${p.consultas.map(c=>`<div class="appt sel" style="cursor:default"><span class="t">${c.h}</span><span class="d"><b>${c.esp}</b><span>${c.tipo} · ${esc(p.conv)}</span><br><span class="chip ${c.cls}">${c.marca}</span></span><span class="box">${I.check}</span></div>`).join('')}</div>
+  ${n>1?`<p class="sub">Um único check-in vale para todas as consultas de hoje.</p>`:''}
   <div class="grow"></div>
-  <button class="btn pri" data-go="dados" ${S.sel.length?'':'disabled'}><span class="ico">${I.check}</span><span>Confirmar check-in${S.sel.length>1?' nas '+S.sel.length:''}</span></button>
-  ${voltar('cpf')}`,
- dados:()=>`
-  ${steps(3)}
-  <h2>Confira seus dados</h2>
-  <p class="sub">Vamos usar este WhatsApp para enviar sua declaração de horas e documentos.</p>
-  <div><div class="kv"><span>Nome</span><b>${PAC.completo}</b></div><div class="kv"><span>WhatsApp</span><b>${PAC.tel}</b></div><div class="kv"><span>Convênio</span><b>${PAC.conv}</b></div></div>
-  <div class="grow"></div>
-  <button class="btn pri" data-go="feito"><span class="ico">${I.check}</span><span>Está tudo certo</span></button>
-  <button class="btn" data-go="feito-rec"><span class="ico">${I.doc}</span><span>Preciso atualizar<small>A recepção corrige com você</small></span></button>`,
- feito:(rec)=>{const cs=S.sel.map(i=>PAC.consultas[i]);return `
+  <button class="btn pri" data-go="confirmar"><span class="ico">${I.check}</span><span>Confirmar check-in${n>1?'<small>Nas '+n+' consultas</small>':''}</span></button>
+  <button class="link" data-go="naosoueu">Não sou eu</button>
+  ${voltar(S.via||'cpf')}`},
+ feito:()=>{const p=S.pac,locais=[...new Set(p.consultas.map(c=>c.local))];let n=0;return `
   <div class="done">${I.check}</div>
-  <h2 class="center">Check-in feito, ${PAC.nome}!</h2>
-  <p class="center">${rec?'Passe na recepção para atualizar seus dados. ':''}A equipe já sabe que você chegou.</p>
-  <div class="where">${cs.map(c=>`<div><b>${c.h}</b>${c.sala}</div>`).join('')}</div>
-  <div class="qrbig"><div class="qr">${qr('checkin')}</div><div><b>Receba seus documentos no WhatsApp</b><p>Aponte a câmera do celular e envie a mensagem. A declaração de horas chega depois da consulta.</p></div></div>
+  <h2 class="center">Check-in feito, ${esc(primeiro(p.nome))}!</h2>
+  <p class="center">A equipe já sabe que você chegou${p.consultas.length>1?' para as '+p.consultas.length+' consultas':''}.</p>
+  <div class="rows">
+   ${p.token?`<div class="kv" style="border:0;background:var(--warnsoft);border-radius:14px;padding:14px 16px"><span style="color:var(--warn)"><b style="color:var(--warn);font-size:22px">${++n}</b></span><b style="text-align:left;flex:1;color:var(--ink)">Passe no balcão do token, na recepção, com o código que o ${esc(p.conv)} enviou ao seu celular.</b></div>`:''}
+   ${p.primeira?`<div class="kv" style="border:0;background:#F4F6FA;border-radius:14px;padding:14px 16px"><span><b style="font-size:22px">${++n}</b></span><b style="text-align:left;flex:1">É sua primeira consulta: leve um documento com foto${p.token?' e a carteirinha':''} ao balcão.</b></div>`:''}
+   <div class="kv" style="border:0;background:var(--tealsoft);border-radius:14px;padding:14px 16px"><span><b style="font-size:22px;color:var(--tealdk)">${++n}</b></span><b style="text-align:left;flex:1">${locais.map(l=>l==='2º andar'?'Suba ao 2º andar e aguarde. A equipe chama você pelo nome.':'Aguarde na '+l+'. A equipe chama você pelo nome.').join(' ')}</b></div>
+  </div>
+  <div class="where">${p.consultas.map(c=>`<div><b>${hm(c.h)}</b>${c.esp}</div>`).join('')}</div>
+  ${p.consultas.length>1?`<p class="sub center">Ao terminar cada consulta, use o QR Code da mesa do médico ou volte à recepção. A equipe libera a próxima.</p>`:`<p class="sub center">Ao terminar, use o QR Code da mesa do médico para receber seus documentos no WhatsApp.</p>`}
   <div class="grow"></div>
   <button class="btn ghost" data-go="inicio">Concluir</button>${idleBar()}`},
- agendar:()=>`
-  <h2>Quer agendar uma consulta?</h2>
-  <p>A Jully, nossa atendente virtual, ajuda você pelo WhatsApp. Aponte a câmera do celular para o código.</p>
-  <div class="qrbig"><div class="qr">${qr('agendar')}</div><div><b>Jully no WhatsApp</b><p>(11) 95061-2475<br>A mensagem já vem escrita, é só enviar.</p></div></div>
-  <p class="sub">Prefere atendimento presencial? A recepção também pode ajudar.</p>
-  <div class="grow"></div>${voltar()}${idleBar()}`,
+ semhorario:()=>`
+  <div class="done" style="background:var(--tealsoft);color:var(--tealdk)">${I.desk}</div>
+  <h2 class="center">Por favor, procure a recepção</h2>
+  <p class="center">Já avisamos a equipe que você está a caminho. Eles vão atender você.</p>
+  <div class="grow"></div>
+  <button class="btn ghost" data-go="inicio">Concluir</button>${idleBar()}`,
  docs:()=>`
-  <h2>Declaração de horas e documentos</h2>
-  <p>Aponte a câmera do celular para o código e envie a mensagem. Mandamos a declaração de horas e, quando houver, receita e pedido de exames.</p>
+  <h2>Declaração de horas</h2>
+  <p>Aponte a câmera do celular para o código e envie a mensagem. A Jully manda a sua declaração de horas no WhatsApp.</p>
   <div class="qrbig"><div class="qr">${qr('docs')}</div><div><b>Pelo WhatsApp</b><p>(11) 95061-2475<br>Use o mesmo número do seu cadastro.</p></div></div>
+  <p class="sub center">Não precisa esperar aqui: pode seguir para a sua consulta.</p>
   <div class="grow"></div>${voltar()}${idleBar()}`,
  naoachou:()=>`
   <h2>Não encontramos consulta para hoje</h2>
-  <p>Confira o ${S.via==='nome'?'nome':'CPF'} digitado ou procure a recepção. Se quiser agendar, a Jully ajuda pelo WhatsApp.</p>
-  <div class="qrbig"><div class="qr">${qr('agendar')}</div><div><b>Agendar com a Jully</b><p>Aponte a câmera do celular para o código.</p></div></div>
+  <p>Confira o CPF digitado. Se estiver certo, procure a recepção: já avisamos a equipe.</p>
   <div class="grow"></div>
-  <button class="btn" data-go="${S.via||'cpf'}"><span class="ico">${I.back}</span><span>Tentar de novo</span></button>${voltar()}`
+  <button class="btn" data-go="cpf"><span class="ico">${I.back}</span><span>Digitar de novo</span></button>
+  <button class="btn ghost" data-go="inicio">Concluir</button>${idleBar()}`
 };
-function steps(n){return `<div class="steps">${[1,2,3].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`}
-function voltar(to){return `<button class="btn ghost" data-go="${to||'inicio'}">${I.back.replace('<svg','<svg width="22" height="22"')} Voltar ao início</button>`.replace('Voltar ao início',to?'Voltar':'Voltar ao início')}
+function steps(n){return `<div class="steps">${[1,2].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`}
+function voltar(to){return `<button class="btn ghost" data-go="${to||'inicio'}">${I.back.replace('<svg','<svg width="22" height="22"')} ${to?'Voltar':'Voltar ao início'}</button>`}
 function idleBar(){return `<div class="idle"><i id="idlebar"></i></div>`}
 
-function go(t){if(t==='feito-rec'){S.tela='feito';S.rec=true}else{S.tela=t;if(t!=='feito')S.rec=false}
- if(t==='inicio'){S.cpf='';S.nome='';S.sel=[0,1];S.via=''}
- S.erro='';render()}
-function render(){view.innerHTML=S.tela==='feito'?T.feito(S.rec):T[S.tela]();idleLeft=IDLE;tickIdle()}
+function go(t){
+ if(t==='confirmar'){avisar('checkin',{pac:S.pac.id,nome:S.pac.nome,conv:S.pac.conv,token:S.pac.token,consultas:S.pac.consultas.map(c=>c.h+' '+c.esp+' ('+c.marca+')')});t='feito'}
+ else if(t==='semhorario')avisar('semhorario');
+ else if(t==='naosoueu'){avisar('semhorario',{obs:'"Não sou eu" no totem'});t='semhorario'}
+ if(t==='inicio'){S.cpf='';S.nome='';S.pac=null;S.via=''}
+ S.tela=t;S.erro='';render()}
+function render(){view.innerHTML=T[S.tela]();idleMax=['feito','semhorario','docs','naoachou'].includes(S.tela)?IDLE_CURTO:IDLE;idleLeft=idleMax;tickIdle()}
 
 function buscarCpf(){if(!cpfOk(S.cpf)){S.erro='CPF inválido. Confira os números.';render();return}S.via='cpf';
- if(S.cpf==='00000000191'){S.tela='naoachou';render();return}go('consultas')}
-function buscarNome(){S.via='nome';const n=S.nome.trim();if(n.split(/\s+/).length<2){S.erro='Digite nome e sobrenome.';render();return}go('consultas')}
+ /* Demonstração: os CPFs da lista encontram o paciente; outro CPF válido mostra a Ana Paula; 000.000.001-91 simula "não encontrado" */
+ if(S.cpf==='00000000191'){avisar('naoachou');S.tela='naoachou';render();return}
+ S.pac=HOJE.find(p=>p.cpf===S.cpf)||HOJE[0];go('consultas')}
 
 view.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
  if(d.go)return go(d.go);
  if(d.k){if(d.k==='del')S.cpf=S.cpf.slice(0,-1);else if(d.k==='ok')return buscarCpf();else if(S.cpf.length<11)S.cpf+=d.k;S.erro='';return render()}
- if(d.l){if(d.l==='del')S.nome=S.nome.slice(0,-1);else if(d.l==='ok')return buscarNome();else if(S.nome.length<40&&!(d.l===' '&&(!S.nome||S.nome.endsWith(' '))))S.nome+=d.l;S.erro='';return render()}
+ if(d.l){if(d.l==='del')S.nome=S.nome.slice(0,-1);else if(d.l==='limpar')S.nome='';else if(S.nome.length<30&&!(d.l===' '&&(!S.nome||S.nome.endsWith(' '))))S.nome+=d.l;S.erro='';return render()}
+ if(d.p){S.pac=HOJE.find(p=>p.id===d.p);S.via='nome';return go('consultas')}
  if(d.ex){S.cpf='52998224725';S.erro='';return render()}
- if(d.exn){S.nome='ANA PAULA RIBEIRO';S.erro='';return render()}
- if(d.c!==undefined){const i=+d.c;S.sel=S.sel.includes(i)?S.sel.filter(x=>x!==i):[...S.sel,i].sort();return render()}
 });
 document.addEventListener('keydown',e=>{
  if(S.tela==='cpf'){if(/^\d$/.test(e.key)&&S.cpf.length<11){S.cpf+=e.key;S.erro='';render()}else if(e.key==='Backspace'){S.cpf=S.cpf.slice(0,-1);render()}else if(e.key==='Enter'&&S.cpf.length===11)buscarCpf()}
- else if(S.tela==='nome'){if(/^[a-zçà-ú ]$/i.test(e.key)&&S.nome.length<40){S.nome+=e.key.toUpperCase();S.erro='';render()}else if(e.key==='Backspace'){S.nome=S.nome.slice(0,-1);render()}else if(e.key==='Enter'&&S.nome.trim().length>=3)buscarNome()}
+ else if(S.tela==='nome'){if(/^[a-zçà-ú ]$/i.test(e.key)&&S.nome.length<30){S.nome+=e.key.toUpperCase();render()}else if(e.key==='Backspace'){S.nome=S.nome.slice(0,-1);render()}}
 });
-document.addEventListener('pointerdown',()=>{idleLeft=IDLE;tickIdle()});
+document.addEventListener('pointerdown',()=>{idleLeft=idleMax;tickIdle()});
 
-/* Volta sozinho ao início depois de 45 s sem toque, como num totem real */
-function tickIdle(){const b=document.getElementById('idlebar');if(b)b.style.transform=`scaleX(${idleLeft/IDLE})`}
+/* Volta sozinho ao início depois de um tempo sem toque (45 s; 20 s nas telas finais), como num totem real */
+function tickIdle(){const b=document.getElementById('idlebar');if(b)b.style.transform=`scaleX(${idleLeft/idleMax})`}
 setInterval(()=>{if(S.tela==='inicio')return;idleLeft--;tickIdle();if(idleLeft<=0)go('inicio')},1000);
 
 function clock(){const n=new Date();$('#hora').textContent=n.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
  const s=n.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});$('#data').textContent=s.charAt(0).toUpperCase()+s.slice(1)}
 clock();setInterval(clock,10000);
+const ag=document.getElementById('agenda-atualizada');if(ag)ag.textContent=AGENDA_ATUALIZADA;
 
 /* Escala o aparelho (600 x 1100) para caber na tela disponível */
 const dev=$('#device'),wrap=$('#wrap'),note=document.querySelector('.note');
