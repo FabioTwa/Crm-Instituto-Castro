@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC Gestão – protótipo</title>
-<style>html.ic-guarda body{visibility:hidden}</style>
+<style>html.ic-guarda body{visibility:hidden}.sec-t{cursor:pointer;display:flex;justify-content:space-between;align-items:center}.sec-t span{opacity:.6}.top .me .btn.sm{padding:4px 8px}a.card.kpi{text-decoration:none;color:inherit}
+</style>
 <script>document.documentElement.classList.add('ic-guarda')</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script src="/config.js"></script>
@@ -560,6 +561,305 @@ V.config=()=>{
  `<div class="grid g2"><div class="card"><h2>Perfis de acesso ${JA}</h2>${tabela(['Perfil','Agenda','Ficha','Prontuário','Financeiro'],[['Recepção','✔','✔','—','caixa'],['Médico','própria','✔','✔','—'],['Comercial','✔','✔','—','orçamentos'],['Financeiro','—','dados de cobrança','—','✔'],['Diretoria','✔','✔','resumo','✔']])}</div>
  <div class="card"><h2>Registro de acessos ao prontuário ${NOVO}</h2>${tabela(['Quando','Usuário','Paciente','Ação'],[['03/12 10:41','Dr. Leandro P.','Ana Souza','Abriu prontuário'],['03/12 10:44','Dr. Leandro P.','Ana Souza','Assinou receita'],['03/12 09:12','Recepção','Bruno Lima','Viu ficha (sem prontuário)']])}</div></div>
  <div class="card" style="margin-top:14px"><h2>LGPD</h2><div class="grid g3 small"><div>✔ Consentimento registrado por paciente (inclui gravação de consulta e teleconsulta)</div><div>✔ Servidor no Brasil, dados criptografados</div><div>✔ Exportar ou anonimizar dados a pedido do paciente</div><div>✔ Guarda do prontuário por 20 anos</div><div>✔ Mínimo de dados enviado à IA</div><div>✔ Contrato com cada fornecedor (operadores)</div></div></div>`};
+
+/* =========================================================
+   PARIDADE COM O SISTEMA ATUAL (mapeamento de 08/12)
+   Menu na mesma organização do sistema que a equipe já usa,
+   para não precisar de novo treinamento. Dados fictícios.
+   ========================================================= */
+const IC_EXTRA='<span class="tag-new">EXTRA IC</span>';
+/* [rota, ícone, nome]; seções com a mesma ordem e nomes de módulos da ferramenta atual */
+MENU.length=0;
+MENU.push(
+ ['Home',[['inicio','◎','Início'],['dashboard','▦','Visão geral'],['painel','▲','Painel do gestor']]],
+ ['Agenda',[['agenda','▤','Agenda'],['agendamentos','☰','Agendamentos'],['bloqueios','⛔','Bloqueios'],['lista-espera','⧗','Lista de espera'],['agendamento-online','⌁','Agendamento online']]],
+ ['Atendimento',[['sala-de-espera','⌂','Sala de espera'],['registro','✎','Registro de atendimento'],['solicitacoes','✉','Solicitações'],['acoes','⚑','Ações de solicitação'],['totem','▣','Totem de check-in'],['recepcao','☖','Recepção (painel)']]],
+ ['Pacientes',[['pacientes','☺','Todos os pacientes'],['paciente-novo','+','Adicionar paciente'],['indicacoes','↻','Indicações'],['anotacoes','✍','Anotações'],['crm','✆','CRM de leads e WhatsApp']]],
+ ['Clínico',[['prontuario','✚','Prontuário'],['planos','☷','Planos terapêuticos'],['tratamentos','⚕','Tratamentos'],['protocolos','⚗','Protocolos'],['modelos','▧','Modelos clínicos'],['parceiros','⚭','Parceiros'],['vias','₢','Precificar vias']]],
+ ['Vendas',[['orcamentos','$','Orçamentos'],['orcamento-novo','+','Criar orçamento'],['orcamentos-pendentes','!','Pagamentos pendentes'],['orcamentos-pacientes','☺','Orçamentos por paciente']]],
+ ['Marketing',[['atividades','☑','Quadro de atividades'],['tipos-atividade','≡','Tipos de atividade'],['relacionamento','✉','Automações'],['mensagens','✆','Mensagens'],['inaptos','⊘','Inaptos'],['analytics','◔','Analytics']]],
+ ['Compras',[['pedidos','⇩','Pedidos'],['demandas','⇄','Demandas'],['cupons','%','Cupom de desconto'],['injetaveis','⚕','Injetáveis'],['kits','▦','Kits']]],
+ ['Produtos',[['estoque','▥','Estoque'],['entradas','⇲','Entradas'],['saidas','⇱','Saídas'],['ajustar-estoque','±','Ajustar estoque'],['simular-compra','∑','Simular compra'],['reservados','⚲','Reservados'],['fornecedores','⛟','Fornecedores'],['categorias-produto','≣','Categorias']]],
+ ['Financeiro',[['caixa-atual','₢','Caixa atual'],['caixas','▤','Todos os caixas'],['lancar-entrada','+','Lançar entrada'],['movimentacoes-dia','☀','Movimentações do dia'],['movimentacoes','≡','Todas as movimentações'],['contas-pagar','⇧','Contas a pagar'],['contas-receber','⇩','Contas a receber'],['contas-bancarias','⌂','Contas bancárias'],['fluxo','∿','Fluxo de caixa'],['nfe','▭','Notas fiscais'],['pos','▯','Maquininhas (POS)'],['comissionamento','%','Comissionamento'],['meu-saldo','☺','Meu saldo'],['curva-abc','▲','Curva ABC'],['convenios','⛨','Convênios e faturamento']]],
+ ['Relatórios',[['relatorios','▲','Todos os relatórios'],['rel-agendamentos','▤','Agendamentos'],['rel-pacientes','☺','Pacientes'],['rel-orcamentos','$','Orçamentos'],['rel-financeiro','₢','Financeiro']]],
+ ['Pessoas',[['profissionais','⚕','Profissionais'],['colaboradores','☺','Colaboradores'],['departamentos','▦','Departamentos']]],
+ ['Laboratório',[['formulas','⚗','Fórmulas'],['industrializados','▣','Industrializados'],['lab-protocolos','☷','Protocolos'],['substancias','◉','Substâncias']]],
+ ['Cadastros',[['salas','⌂','Salas e leitos'],['itens-controle','⚙','Itens de controle'],['nao-conformidades','⚠','Não conformidades'],['origens','⌖','Origens'],['categorias','≣','Categorias financeiras'],['termos','▭','Termos'],['percentual','%','Percentuais'],['cadastros','⚙','Outros cadastros']]],
+ ['Suporte',[['chamados','✉','Meus chamados'],['sugestoes','☆','Sugestões e melhorias'],['academy','▶','Academy'],['perfil','☺','Meu perfil'],['perfil-clinica','⌂','Perfil da clínica'],['config','⛭','Usuários, acessos e LGPD']]]
+);
+let menuAberto=null;
+montaMenu=function(){const r=caminho().split('/')[0];const sec=(MENU.find(([,its])=>its.some(i=>i[0]===r))||MENU[0])[0];if(menuAberto===null||menuAberto.__r!==r){menuAberto=new Set([sec]);menuAberto.__r=r}
+ $('#nav').innerHTML=MENU.map(([s,its])=>`<div class="sec sec-t" onclick="togMenu('${s}')">${s}<span>${menuAberto.has(s)?'▾':'▸'}</span></div>`+(menuAberto.has(s)?its.map(([k,i,t])=>`<a href="/gestao/${k}" class="${r===k?'on':''}"><span class="ico">${i}</span>${t}</a>`).join(''):'')).join('')};
+window.togMenu=s=>{menuAberto.has(s)?menuAberto.delete(s):menuAberto.add(s);const r=menuAberto.__r;montaMenu();menuAberto.__r=r};
+
+/* ---------- formulários e modais genéricos ---------- */
+const OPC={
+ prof:()=>PROF.map(p=>p.nome),pac:()=>PAC.map(p=>p.nome),st:()=>ST.map(s=>s[1]),conv:()=>CONV,proc:()=>PROC,
+ salas:()=>SALAS.map(s=>s.nome),prio:()=>['Alta','Média','Normal','Baixa'],dias:()=>['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'],
+ etiq:()=>['Outros','Injetáveis','Consultas','Exames','Cirurgia','Emissão de guias','Nota fiscal','Prevent Senior','ATENÇÃO'],
+ cat:()=>['Acompanhamento Amil','Assessoria 1','Assessoria 2','Assessoria 3','Avaliação','Bioimpedância','Cirurgias Particulares','Consulta Cirúrgica','Consulta Clínica','Consultas Convênios','Consultas Particulares','Emissão de Guias','Laudo','Ligadura Elástica','Mais Cirurgia','Palestra','Pré Operatório','Primeira Consulta','Protocolos de Infusões','Retorno'],
+ acoes:()=>['Retorno de consulta','Emissão de guia de exame','Encaminhar receita','Agendar nutricionista','Agendar bioimpedância','Risco cirúrgico','Encaminhamento cirurgia'],
+ forma:()=>['Dinheiro','PIX','Cartão de crédito','Cartão de débito','Convênio','Transferência'],
+ origem:()=>['Amigo','Facebook','Google','Instagram','WhatsApp (Jully)','Outros']
+};
+const SALAS=[...Array.from({length:16},(_,i)=>({nome:`Consultório ${String(i+1).padStart(2,'0')}`,leitos:1})),{nome:'Sala de exames',leitos:2},{nome:'Sala de Injetáveis',leitos:4}];
+const op=v=>(typeof v==='string'?(OPC[v]?OPC[v]():v.split('|')):v);
+/* campo: [rótulo, tipo, opções]; tipos: t texto, s lista, a texto longo, d data, h hora, n número, c marcar, r escolha (abas), m múltipla, x html */
+function campo([l,t='t',o]){const id='f'+Math.random().toString(36).slice(2,7);
+ if(t==='x')return `<div class="f" style="grid-column:1/-1">${l}</div>`;
+ if(t==='c')return `<label class="f" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto"> ${l}</label>`;
+ if(t==='r')return `<div class="f" style="grid-column:1/-1"><label>${l}</label><div class="row">${op(o).map((x,i)=>`<span class="tab ${i?'':'on'}" onclick="[...this.parentNode.children].forEach(e=>e.classList.remove('on'));this.classList.add('on')">${x}</span>`).join('')}</div></div>`;
+ if(t==='m')return `<div class="f" style="grid-column:1/-1"><label>${l}</label><div class="row">${op(o).map(x=>`<label style="margin:0;font-weight:500"><input type="checkbox" style="width:auto"> ${x}</label>`).join('')}</div></div>`;
+ const inp=t==='s'?`<select id="${id}"><option>Selecione...</option>${op(o).map(x=>`<option>${x}</option>`).join('')}</select>`:t==='a'?`<textarea id="${id}" rows="3">${o||''}</textarea>`:`<input id="${id}" type="${({d:'date',h:'time',n:'number'})[t]||'text'}" ${o?`placeholder="${o}"`:''}>`;
+ return `<div class="f" ${t==='a'?'style="grid-column:1/-1"':''}><label for="${id}">${l}</label>${inp}</div>`}
+const form=cs=>`<div class="grid g2">${cs.map(campo).join('')}</div>`;
+/* modais: chave -> [título, campos, botões] */
+const MOD={
+ nota:['Adicionar nota',[['Profissional','s','prof'],['Data','d'],['Horário','h'],['Nota *','a']],['Salvar']],
+ enviarWpp:['Enviar por WhatsApp',[['Link válido até','d'],['Número para ser enviado','t','(11) 9xxxx-xxxx'],['Mensagem *','a','Olá! Complete seu cadastro pelo link abaixo antes da consulta.']],['Abrir WhatsApp']],
+ teleconsulta:['Teleconsulta',[['Link','x','<div class="note small">https://teleconsulta.exemplo/sala/ABC123 (gerado por agendamento)</div>'],['Enviar por','r','WhatsApp|E-mail'],['WhatsApp *','t','(11) 9xxxx-xxxx'],['E-mail *','t','paciente@exemplo.com']],['Acessar teleconsulta','Enviar link']],
+ msgConfirmacao:['Alterar mensagem de confirmação',[['Mensagem de confirmação:','a','Olá [NOME_PACIENTE], sua consulta com [NOME_PROFISSIONAL] está marcada para [DATA_CONSULTA] às [HORARIO_CONSULTA]. Confirme pelo link: [LINK_CONFIRMACAO]'],['<span class="small muted">Variáveis: [NOME_PACIENTE] [NOME_CLINICA] [DATA_CONSULTA] [HORARIO_CONSULTA] [LINK_CONFIRMACAO] [NOME_PROCEDIMENTO] [NOME_SALA] [NOME_PROFISSIONAL]</span>','x']],['Cancelar','Confirmar']],
+ listaEspera:['Lista de espera',[['Profissional (filtro)','s','prof'],['Buscar','t','Nome do paciente'],['Paciente *','s','pac'],['Profissional *','s','prof'],['Prioridade *','s','prio'],['Observações','a']],['Adicionar paciente']],
+ bloqSimples:['Bloqueio simples',[['Profissional *','s','prof'],['Descrição','t'],['Data','d'],['Horário inicial','h'],['Horário final','h'],['Observações','a']],['Cancelar bloqueio','Editar','Salvar']],
+ bloqRecorrente:['Bloqueio recorrente',[['Profissional *','s','prof'],['Descrição *','t'],['Status *','s','Ativo|Inativo'],['Horário inicial *','h'],['Horário final *','h'],['Dias *','m','dias'],['Exceções','t','Datas em que o bloqueio não vale']],['Excluir bloqueio','Excluir recorrência','Editar','Salvar']],
+ vincular:['Agendar paciente (vincular)',[['','r','Selecionar paciente|Cadastrar paciente'],['Nome','t'],['CPF','t'],['Data de nascimento','d'],['Telefone','t'],['E-mail','t']],['Vincular paciente']],
+ horarios:['Horários disponíveis',[['Profissional *','s','prof'],['Sala *','s','salas'],['Leito *','s','Leito 1|Leito 2']],['Buscar horários disponíveis']],
+ ajuda:['Ajuda',[['<div class="small">ID da clínica: 0000 · Atalhos para base de conhecimento, abertura de chamado e conversa com o suporte interno.</div>','x']],['Base de conhecimento','Abrir chamado','Falar com suporte']],
+ historico:['Pesquisar histórico',[['Buscar','t','Paciente, agendamento, orçamento ou movimentação']],['Pesquisar']],
+ movimentacao:['Adicionar movimentação',[['Procedimento','s','proc'],['Sessão','n'],['Status','s','st'],['Observações','a']],['Salvar']],
+ clonar:['Clonar agendamento',[['Data *','d'],['Horário *','h'],['Profissional *','s','prof'],['Sala','s','salas']],['Clonar']],
+ ajustarStatus:['Ajustar status',[['Status *','s','st'],['Motivo','a']],['Salvar']],
+ evolucao:['Adicionar evolução',[['Procedimento','s','proc'],['Usar modelo','s','Primeira consulta|Retorno|Pós-bariátrica'],['Título','t'],['Evolução *','a']],['Salvar']],
+ solicitacao:['Adicionar solicitação',[['Paciente *','s','pac'],['Profissional *','s','prof'],['Ação *','s','acoes'],['Tempo *','n'],['Período *','s','Dia|Mês|Ano'],['Observações','a']],['Salvar']],
+ acao:['Adicionar ação',[['Nome da ação *','t']],['Salvar']],
+ formCadastro:['Formulário de cadastro',[['Validade do link','d'],['Enviar por','r','WhatsApp|E-mail']],['Gerar link','Imprimir']],
+ foto:['Tirar foto',[['<div style="height:180px;border-radius:12px;background:#0E0E2510;display:grid;place-items:center" class="muted">[câmera]</div>','x']],['Capturar']],
+ imagem:['Adicionar imagem',[['Arquivo','t','Selecione a imagem']],['Enviar']],
+ novoConvenio:['Cadastrar novo convênio',[['Nome *','t'],['Prazo de pagamento (dias)','n'],['Descrição','a']],['Salvar']],
+ origem:['Adicionar origem',[['Nome da origem *','t']],['Salvar']],
+ orcValores:['Valores do procedimento',[['Produtos','t','R$ 0,00'],['Honorários','t','R$ 0,00'],['Total','t','R$ 0,00']],['Aplicar']],
+ orcPaciente:['Cadastrar paciente',[['Nome *','t'],['Celular *','t'],['CPF','t'],['E-mail','t']],['Salvar']],
+ senhaDesconto:['Autorizar desconto',[['<div class="note small">Desconto acima do limite exige senha de quem autoriza.</div>','x'],['Usuário','s','Gestão|Diretoria'],['Senha','t','••••••']],['Autorizar']],
+ compartilhar:['Compartilhar orçamento',[['Compartilhar via','r','WhatsApp|E-mail'],['Destino','t'],['Mensagem','a','Segue o seu orçamento.']],['Enviar']],
+ atividade:['Criar atividade',[['Tipo *','s','Ligar para confirmar|Enviar orçamento|Cobrar pagamento|Retornar dúvida'],['Paciente *','s','pac'],['Data prevista *','d'],['Colaboradores responsáveis','s','Recepção|Comercial|Faturamento'],['Observações','a']],['Salvar']],
+ tipoAtividade:['Criar tipo de atividade',[['Nome *','t'],['Canal *','s','E-mail|Ligação|Outro|WhatsApp']],['Salvar']],
+ automacao:['Criar automação',[['Gatilho *','s','Aniversário|Primeiro agendamento|Todos os agendamentos|Solicitações'],['Procedimento','s','proc'],['Ação *','s','WhatsApp|E-mail|SMS'],['Hora do disparo','h'],['Mensagem','a','Olá [NOME_PACIENTE], lembramos da sua consulta em [DATA_CONSULTA] às [HORARIO_CONSULTA].'],['<span class="small muted">Variáveis: [NOME_PACIENTE] [NOME_CLINICA] [DATA_CONSULTA] [HORARIO_CONSULTA] [LINK_CONFIRMACAO] [NOME_PROCEDIMENTO] [NOME_SALA] [NOME_PROFISSIONAL]</span>','x']],['Salvar']],
+ temporizador:['Temporizador',[['Quando','s','Antecipar|Atrasar'],['Tempo','n'],['Período','s','Minutos|Horas|Dias']],['Salvar']],
+ termosSms:['Termos de uso de SMS',[['<div class="small">Envio de SMS tem custo por mensagem e exige aceite do responsável da clínica.</div>','x'],['Li e aceito','c']],['Aceitar']],
+ recibo:['Gerar recibo',[['Emitente','r','Clínica|Profissional'],['Em nome do','r','Paciente|Responsável financeiro'],['Referente a','t'],['Valor','t','R$ 0,00'],['Data','d']],['Imprimir','Gerar recibo']],
+ abrirCaixa:['Abrir caixa',[['Responsável pelo caixa *','s','Recepção|Faturamento'],['Valor inicial','t','R$ 0,00']],['Abrir caixa']],
+ senha:['Verificar acesso',[['Senha *','t','••••••']],['Verificar']],
+ lancarEntrada:['Lançar entrada',[['Paciente','s','pac'],['Orçamento','t','#'],['Categoria *','s','cat'],['Forma de pagamento *','s','forma'],['Valor *','t','R$ 0,00'],['Parcelas','n'],['Observações','a']],['Salvar']],
+ editarSaldo:['Editar valor',[['Valor','t','R$ 0,00'],['Motivo','a']],['Salvar']],
+ fixarPaciente:['Fixar paciente na curva',[['Paciente *','s','pac'],['Grupo *','s','A|B|C']],['Salvar']],
+ configCurva:['Configurar curva ABC',[['Período','s','Últimos 3 meses|Últimos 6 meses|Último ano'],['Grupo A (%)','n'],['Grupo B (%)','n'],['Grupo C (%)','n']],['Salvar']],
+ itemControle:['Item de controle',[['Nome *','t'],['Tipo *','s','Documentos|Equipamento|Equipamento clínico|Outros'],['Última calibração','d'],['Próxima calibração','d'],['Observações','a']],['Salvar']],
+ calibrar:['Calibrar item',[['Data da calibração *','d'],['Próxima *','d'],['Responsável','t'],['Certificado','t','Anexar arquivo']],['Salvar']],
+ sala:['Sala',[['Nome da sala *','t'],['Leitos','n']],['Salvar']],
+ leito:['Adicionar leito',[['Nome do leito *','t']],['Salvar']],
+ categoria:['Categoria',[['Nome *','t'],['Tipo','s','Entrada|Saída']],['Salvar']],
+ chamado:['Abrir chamado',[['Departamento *','s','Suporte técnico|Financeiro|Comercial'],['Categoria','s','Dúvida|Erro|Migração|Backup'],['Prioridade *','s','Baixa|Normal|Alta'],['Assunto *','t'],['Mensagem *','a']],['Enviar']],
+ sugestao:['Sugerir melhoria',[['Título *','t'],['Categoria','s','Agenda|Financeiro|Pacientes|Outros'],['Descrição *','a']],['Enviar']],
+ senhaPerfil:['Alterar senha',[['Senha atual *','t'],['Nova senha *','t'],['Confirmar nova senha *','t']],['Salvar']],
+ cpfPrescricao:['CPF do paciente',[['<div class="note small">O CPF do paciente é obrigatório para gerar prescrição.</div>','x'],['CPF *','t']],['Salvar']],
+ dadosMedico:['Dados do médico',[['<div class="note small">Preencha os dados obrigatórios do médico para gerar a prescrição digital.</div>','x'],['Especialidade *','s','Cirurgia do aparelho digestivo|Endocrinologia|Gastroenterologia|Nutrologia|Psicologia'],['Data de nascimento *','d']],['Salvar']],
+ plano:['Adicionar plano terapêutico',[['Nome *','t'],['Profissional *','s','prof'],['Procedimento','s','proc'],['Sessões','n'],['Data','d']],['Salvar']],
+ naoConf:['Não conformidade',[['Título *','t'],['Norma','t'],['Etapa','s','Abertura|Análise|Ação|Verificação|Encerrada'],['Responsável','t'],['Descrição','a']],['Salvar']],
+ fornecedor:['Fornecedor',[['Razão social *','t'],['CNPJ','t'],['Telefone','t'],['E-mail','t']],['Salvar']],
+ produto:['Movimento de estoque',[['Produto *','t'],['Lote','t'],['Validade','d'],['Quantidade *','n'],['Motivo','a']],['Salvar']],
+ profissional:['Profissional',[['Nome *','t'],['Especialidade','s','Cirurgia do aparelho digestivo|Endocrinologia|Gastroenterologia|Nutrição|Psicologia|Ginecologia'],['Conselho','t','CRM-SP'],['Cor na agenda','t','#2D6298'],['Dias de atendimento','m','dias']],['Salvar']],
+ generico:['Cadastro',[['Nome *','t'],['Descrição','a']],['Salvar']]
+};
+function modal(k){const [t,cs,bs]=MOD[k]||MOD.generico;abrir(`<div class="mh"><h2 style="margin:0">${t}</h2><button class="x" onclick="fechar()">×</button></div><div class="mb">${form(cs)}</div><div class="mf"><button class="btn" onclick="fechar()">Fechar</button>${bs.map((b,i)=>`<button class="btn ${i===bs.length-1?'pri':''}" onclick="simula('${b}');fechar()">${b}</button>`).join('')}</div>`)}
+window.modal=modal;
+
+/* ---------- valores fictícios por nome de coluna ---------- */
+function fake(c,i){const p=PAC[(i*3)%PAC.length],l=c.toLowerCase();
+ if(/^(registro|código|#|nº)$/.test(l))return 1200+i*7;
+ if(l.includes('paciente')||l==='tomador'||l==='cliente')return `<a href="/gestao/pacientes/${p.id}">${p.nome}</a>`;
+ if(l.includes('profissional')||l.includes('prescritor')||l.includes('médico'))return PROF[i%6].nome;
+ if(l.includes('responsável')||l.includes('colaborador')||l==='usuário'||l.includes('agendado por'))return ['Recepção','Comercial','Faturamento','Telefonia'][i%4];
+ if(l.includes('hora')||l==='chegada')return HORAS[4+i*2]||'15:00';
+ if(l.includes('data')||l.includes('vencimento')||l.includes('validade')||l==='criada em'||l.includes('previs'))return `${String(1+(i*4)%28).padStart(2,'0')}/12/2026`;
+ if(l.includes('valor')||l.includes('total')||l.includes('saldo')||l==='pago'||l==='restante'||l.includes('entradas')||l.includes('saídas'))return `R$ ${(180+i*95).toLocaleString('pt-BR')},00`;
+ if(l.includes('procedimento')||l==='descrição'||l==='agendamento')return PROC[i%PROC.length];
+ if(l.includes('convênio')||l.includes('plano de saúde'))return CONV[i%CONV.length];
+ if(l.includes('telefone')||l.includes('celular'))return p.tel;
+ if(l.includes('sala'))return SALAS[i%SALAS.length].nome;
+ if(l.includes('aguardando')||l.includes('atraso')||l.includes('tempo'))return `${5+i*4} min`;
+ if(l.includes('categoria'))return op('cat')[i%20];
+ if(l.includes('forma'))return op('forma')[i%6];
+ if(l.includes('canal'))return ['WhatsApp','Ligação','E-mail','Outro'][i%4];
+ if(l.includes('prioridade'))return op('prio')[i%4];
+ if(l.includes('quantidade')||l.includes('sessão')||l.includes('sessões')||l.includes('estoque')||l==='leitos'||l==='atendidos')return 1+i%6;
+ if(l==='opções'||l==='ações'||l==='')return '<button class="btn sm" onclick="simula(\'Abrir registro\')">Visualizar</button>';
+ if(l.includes('cpf'))return p.cpf;
+ if(l.includes('origem'))return p.origem;
+ if(l.includes('e-mail'))return 'paciente@exemplo.com';
+ return '—'}
+/* telas: chave -> {s:seção, t:título, sc:tela equivalente, b:[[botão,modal]], f:[[filtro,opções]], c:colunas, st:[status], n:linhas, k:cartões, tab:[abas], nota, e:true (estimada, sem permissão no mapeamento)} */
+const T={
+ dashboard:{s:'Home',t:'Visão geral',sc:'/dashboard',k:[['Agendamentos do mês','2.909'],['Procedimentos agendados','3.410'],['Contas a pagar (mês)','R$ —'],['Orçamentos liberados x orçados','41%']],c:['Data','Agendados','Atendidos','Faltas','Cancelados'],n:7},
+ agendamentos:{s:'Agenda',t:'Agendamentos',sc:'/atendimento/agendar-atendimentos/agendamentos',b:[['+ Agendar','_novoAg']],f:[['Profissional *','prof'],['Status','st'],['De *','d'],['Até *','d']],c:['Paciente','Descrição','Profissional','Status','Data','Opções'],ag:true},
+ bloqueios:{s:'Agenda',t:'Bloqueios',sc:'/atendimento/bloqueios/listagem',tab:['Bloqueios simples','Bloqueios recorrentes'],b:[['+ Adicionar','_bloq']],c:['Registro','Descrição','Profissional','Data','Período','Opções'],linhas:i=>[1500+i,['Almoço','Centro cirúrgico – San Gennaro','Férias','Congresso'][i%4],PROF[i%6].nome,`${String(4+i).padStart(2,'0')}/12/2026`,['12:00–13:30','14:00–18:30','dia todo','08:00–12:00'][i%4],`<button class="btn sm" onclick="modal('${i%2?'bloqRecorrente':'bloqSimples'}')">Visualizar</button>`],n:6},
+ 'lista-espera':{s:'Agenda',t:'Lista de espera',sc:'modal Lista de espera da agenda',b:[['+ Adicionar paciente','listaEspera']],f:[['Profissional','prof']],c:['Paciente','Profissional','Prioridade','Observações','Data','Opções'],n:6},
+ 'agendamento-online':{s:'Agenda',t:'Agendamento online',sc:'/atendimento/agendamento-online',e:1,c:['Profissional','Procedimento','Dias liberados','Antecedência mínima','Ativo'],linhas:i=>[PROF[i].nome,PROC[i%4],'Seg a Sex','24 h',i%2?'Sim':'Não'],n:4,nota:`No nosso sistema o agendamento online é feito pela Jully no WhatsApp ${IC_EXTRA}.`},
+ 'sala-de-espera':{s:'Atendimento',t:'Sala de espera',sc:'/atendimento/sala-de-espera',f:[['Profissional','prof']],c:['Hora','Chegada','Paciente','Agendamento','Profissional','Aguardando há','Tempo de atraso','Opções'],n:6,nota:`Check-in pelo totem ou pela recepção coloca o paciente aqui automaticamente ${IC_EXTRA}.`},
+ registro:{s:'Atendimento',t:'Registro de atendimento',sc:'/atendimento/registro',f:[['Profissional','prof'],['Status','Gerado|Cancelado|Finalizado'],['De','d'],['Até','d']],c:['Código','Paciente','Profissional','Data','Status','Estoque','Opções'],linhas:i=>[3100+i,fake('paciente',i),PROF[i%6].nome,fake('data',i),`<span class="pill">${['Gerado','Finalizado','Cancelado'][i%3]}</span>`,i%2?'Baixado':'—',`<a class="btn sm" href="/gestao/registro-ver/${3100+i}">Visualizar</a>`],n:8},
+ acoes:{s:'Atendimento',t:'Ações de solicitação',sc:'/atendimento/solicitacoes/acoes',b:[['+ Adicionar ação','acao']],c:['Ação','Status','Opções'],linhas:i=>[op('acoes')[i],'Ativa','<button class="btn sm" onclick="modal(\'acao\')">Editar</button>'],n:7},
+ indicacoes:{s:'Pacientes',t:'Indicações',sc:'/comercial/clientes/indicacoes',c:['Paciente','Indicado por','Data','Telefone'],linhas:i=>[fake('paciente',i),PAC[(i+5)%PAC.length].nome,fake('data',i),PAC[i].tel],n:6},
+ anotacoes:{s:'Pacientes',t:'Anotações',sc:'/comercial/anotacoes',b:[['+ Adicionar anotação','nota']],c:['Paciente','Anotação','Responsável','Data'],linhas:i=>[fake('paciente',i),['Prefere atendimento pela manhã','Pediu retorno por WhatsApp','Aguardando guia do convênio'][i%3],fake('responsável',i),fake('data',i)],n:6},
+ planos:{s:'Clínico',t:'Planos terapêuticos',sc:'/clinico/planos/{id}',b:[['Resumo','generico'],['Histórico','historico'],['+ Adicionar plano','plano']],c:['Nome','Paciente','Data','Profissional','Status'],linhas:i=>[['Assessoria em emagrecimento','Bioimpedância mensal','Protocolo de infusões'][i%3],fake('paciente',i),fake('data',i),PROF[i%6].nome,`<span class="pill">${['Em tratamento','Finalizado','Cancelado'][i%3]}</span>`],n:6,nota:'Prescrição digital exige CPF do paciente e especialidade e data de nascimento do médico (ver botões abaixo).',extra:`<div class="row" style="margin-top:10px"><button class="btn sm" onclick="modal('cpfPrescricao')">CPF obrigatório</button><button class="btn sm" onclick="modal('dadosMedico')">Dados do médico</button></div>`},
+ tratamentos:{s:'Clínico',t:'Tratamentos',sc:'/clinico/tratamentos',e:1,c:['Tratamento','Paciente','Sessões','Realizadas','Status'],n:6},
+ protocolos:{s:'Clínico',t:'Protocolos',sc:'/clinico/protocolos',e:1,b:[['+ Adicionar','generico']],c:['Protocolo','Procedimento','Sessões','Valor'],n:5},
+ modelos:{s:'Clínico',t:'Modelos clínicos',sc:'/clinico/modelos/*',e:1,tab:['Anamneses','Atestados','Dietas','Encaminhamentos','Evolução','Exames','Laudos','Receitas'],b:[['+ Adicionar modelo','generico']],c:['Modelo','Profissional','Data de criação','Opções'],linhas:i=>[['Primeira consulta','Retorno','Pós-bariátrica','Declaração de horas','Pré-operatório'][i%5],PROF[i%6].nome,fake('data',i),fake('opções',i)],n:5},
+ parceiros:{s:'Clínico',t:'Parceiros',sc:'/clinico/parceiros',e:1,b:[['+ Adicionar','generico']],c:['Parceiro','Tipo','Telefone'],linhas:i=>[['Hospital San Gennaro','Laboratório parceiro'][i%2],['Exames e cirurgia','Exames'][i%2],'(11) xxxx-xxxx'],n:2},
+ vias:{s:'Clínico',t:'Precificar vias',sc:'/clinico/vias/precificar',e:1,c:['Via de aplicação','Valor'],linhas:i=>[['Intramuscular','Endovenosa','Subcutânea'][i],'R$ —'],n:3},
+ 'orcamentos-pendentes':{s:'Vendas',t:'Pagamentos pendentes',sc:'/comercial/orcamentos/pendentes',c:['Orçamento','Paciente','Total','Pago','Restante','Data de liberação','Opções'],linhas:i=>[880+i,fake('paciente',i),'R$ 1.800,00',`R$ ${600+i*100},00`,`R$ ${1200-i*100},00`,fake('data',i),`<select style="width:auto" onchange="simula(this.value)"><option>Opções</option><option>Editar orçamento</option><option>Remover pendência</option></select>`],n:8},
+ 'orcamentos-pacientes':{s:'Vendas',t:'Orçamentos por paciente',sc:'/comercial/orcamentos/pacientes',c:['Paciente','Orçamentos','Liberados','Total'],linhas:i=>[fake('paciente',i),1+i%3,i%2,fake('total',i)],n:8},
+ atividades:{s:'Marketing',t:'Quadro de atividades',sc:'/marketing/atividades',b:[['+ Criar atividade','atividade']],f:[['Status','Agendada|Atrasada|Cancelada|Concluída'],['Canal','E-mail|Ligação|Outro|WhatsApp']],c:['Atividade','Canal','Paciente','Responsável','Data prevista','Status'],linhas:i=>[['Ligar para confirmar','Enviar orçamento','Cobrar pagamento','Retornar dúvida'][i%4],fake('canal',i),fake('paciente',i),fake('responsável',i),fake('data',i),`<span class="pill">${['Agendada','Atrasada','Concluída','Cancelada'][i%4]}</span>`],n:8},
+ 'tipos-atividade':{s:'Marketing',t:'Tipos de atividade',sc:'/marketing/atividades/tipos',b:[['+ Criar tipo','tipoAtividade']],c:['Nome','Canal','Opções'],linhas:i=>[['Ligar para confirmar','Enviar orçamento','Cobrar pagamento','Retornar dúvida'][i],fake('canal',i),'<button class="btn sm" onclick="modal(\'tipoAtividade\')">Editar</button>'],n:4},
+ mensagens:{s:'Marketing',t:'Mensagens',sc:'/marketing/automacoes/mensagens',f:[['Tipo','WhatsApp|E-mail|SMS'],['Status','Enviado|Agendado|Bloqueada|Cancelada'],['Mês/ano','d']],c:['Automação','Paciente','Tipo','Status','Data','Opções'],linhas:i=>[['Lembrete 24 h','Aniversário','Primeiro agendamento'][i%3],fake('paciente',i),['WhatsApp','E-mail','SMS'][i%3],`<span class="pill">${['Enviado','Agendado','Bloqueada','Cancelada'][i%4]}</span>`,fake('data',i),'<button class="btn sm" onclick="simula(\'Detalhamento da mensagem\')">Detalhar</button>'],n:8,extra:`<div class="card" style="margin-top:14px"><h3>Detalhamento financeiro</h3>${tabela(['Mês/ano','WhatsApp','E-mail','SMS','Custo'],[['11/2026','6.412','310','0','R$ —'],['12/2026','1.980','95','0','R$ —']])}</div>`},
+ inaptos:{s:'Marketing',t:'Inaptos',sc:'/marketing/automacoes/inaptos',c:['Paciente','Motivo','Data'],linhas:i=>[fake('paciente',i),['Sem celular','Pediu para não receber','Número inválido'][i%3],fake('data',i)],n:5},
+ analytics:{s:'Marketing',t:'Analytics',sc:'/marketing/analytics/*',e:1,tab:['Cidades','Escolaridade','Estado civil','Gênero','Idade','Indicação','Modalidade','Plano de saúde','Renda'],c:['Grupo','Pacientes','%'],linhas:i=>[['São Paulo','Santo André','São Caetano','Guarulhos'][i%4],120-i*20,`${30-i*5}%`],n:4},
+ pedidos:{s:'Compras',t:'Pedidos',sc:'/compras/pedidos',e:1,b:[['+ Novo pedido','produto']],c:['Pedido','Fornecedor','Data','Valor','Status'],linhas:i=>[700+i,['Fornecedor de materiais','Distribuidora'][i%2],fake('data',i),fake('valor',i),['Aberto','Recebido'][i%2]],n:4},
+ demandas:{s:'Compras',t:'Demandas',sc:'/compras/demandas',c:['Paciente','Produto','Quantidade','Data'],linhas:i=>[fake('paciente',i),['Ácido alfa-lipoico','Vitamina B12','Implante'][i%3],1+i%3,fake('data',i)],n:5},
+ cupons:{s:'Compras',t:'Cupom de desconto',sc:'/compras/demandas/cupom',b:[['+ Criar cupom','generico']],c:['Cupom','Desconto','Validade','Usos'],linhas:i=>[['BEMVINDO','RETORNO10'][i%2],['10%','R$ 50,00'][i%2],fake('data',i),i*3],n:2},
+ injetaveis:{s:'Compras',t:'Injetáveis',sc:'/compras/injetaveis/todos',c:['Injetável','Via','Estoque','Valor'],linhas:i=>[['Ácido alfa-lipoico 300 mg','Vitamina B12','Vitamina D'][i%3],['EV','IM','IM'][i%3],10+i,'R$ —'],n:3},
+ kits:{s:'Compras',t:'Kits',sc:'/compras/kits/todos',c:['Kit','Itens','Valor'],linhas:i=>[['Kit pós-operatório','Kit infusão'][i%2],3+i,'R$ —'],n:2},
+ entradas:{s:'Produtos',t:'Entradas',sc:'/administracao/entradas',e:1,b:[['+ Entrada','produto']],c:['Data','Produto','Lote','Validade','Quantidade','Fornecedor'],linhas:i=>[fake('data',i),['Seringa 5 ml','Ácido alfa-lipoico'][i%2],'L'+(2300+i),fake('validade',i),20+i,'Distribuidora'],n:5},
+ saidas:{s:'Produtos',t:'Saídas',sc:'/administracao/saidas',e:1,b:[['+ Saída','produto']],c:['Data','Produto','Lote','Quantidade','Motivo'],linhas:i=>[fake('data',i),['Seringa 5 ml','Ácido alfa-lipoico'][i%2],'L'+(2300+i),1+i,['Atendimento','Vencido','Perda'][i%3]],n:5},
+ 'ajustar-estoque':{s:'Produtos',t:'Ajustar estoque',sc:'/administracao/estoque/ajustar',e:1,b:[['Ajustar','produto']],c:['Produto','Estoque atual','Contagem','Diferença'],linhas:i=>[['Seringa 5 ml','Ácido alfa-lipoico','Implante'][i%3],40+i,38+i,'-2'],n:3},
+ 'simular-compra':{s:'Produtos',t:'Simular compra',sc:'/administracao/estoque/simular',e:1,c:['Produto','Estoque','Mínimo','Sugestão de compra'],linhas:i=>[['Implante hormonal','Vitamina B12'][i%2],8,10,12],n:2},
+ reservados:{s:'Produtos',t:'Reservados',sc:'/administracao/estoque/reservados',e:1,c:['Produto','Paciente','Quantidade','Data'],linhas:i=>[['Implante hormonal','Vitamina B12'][i%2],fake('paciente',i),1,fake('data',i)],n:3},
+ fornecedores:{s:'Produtos',t:'Fornecedores',sc:'/administracao/fornecedores',e:1,b:[['+ Fornecedor','fornecedor']],c:['Fornecedor','CNPJ','Telefone','Opções'],linhas:i=>[['Distribuidora A','Fornecedor de materiais B'][i%2],'xx.xxx.xxx/0001-xx','(11) xxxx-xxxx',fake('opções',i)],n:2},
+ 'categorias-produto':{s:'Produtos',t:'Categorias de produto',sc:'/administracao/produtos/categorias',e:1,b:[['+ Categoria','categoria']],c:['Categoria','Produtos'],linhas:i=>[['Injetável','Material','Medicamento'][i],5+i],n:3},
+ 'caixa-atual':{s:'Financeiro',t:'Caixa atual',sc:'/financeiro/caixas/atual',b:[['Gerar recibo','recibo'],['+ Lançar entrada','lancarEntrada']],k:[['Responsável pelo caixa','Recepção'],['Responsável pela conferência','Faturamento'],['Total','R$ 8.430,00'],['Status','Aberto']],c:['Registro','Paciente','Categoria','Forma','Valor','Opções'],n:7},
+ caixas:{s:'Financeiro',t:'Todos os caixas',sc:'/financeiro/caixas',b:[['Abrir caixa','abrirCaixa']],pre:'senha',c:['Caixa','Responsável','Abertura','Total','Status','Opções'],linhas:i=>[400+i,fake('responsável',i),fake('data',i),fake('total',i),`<span class="pill">${['Aberto','Conferência','Fechado','Finalizado','Pendente','Reaberto','Retificado'][i%7]}</span>`,fake('opções',i)],n:7},
+ 'lancar-entrada':{s:'Financeiro',t:'Lançar entrada',sc:'/financeiro/entrada',form:'lancarEntrada'},
+ 'movimentacoes-dia':{s:'Financeiro',t:'Movimentações do dia',sc:'/financeiro/entrada/entradas/dia',c:['Registro','Paciente','Categoria','Forma','Valor','Orçamento','NF'],n:8},
+ movimentacoes:{s:'Financeiro',t:'Todas as movimentações',sc:'/financeiro/entrada/entradas',f:[['Categorias','cat'],['Forma','forma'],['De','d'],['Até','d']],c:['Registro','Data','Paciente','Categoria','Forma','Valor'],n:10},
+ 'contas-pagar':{s:'Financeiro',t:'Contas a pagar',sc:'/financeiro/contas/pagar',e:1,b:[['+ Conta','generico']],c:['Vencimento','Fornecedor','Categoria','Valor','Status'],linhas:i=>[fake('vencimento',i),['Aluguel','Materiais','Software'][i%3],['Fixas','Estoque','TI'][i%3],'R$ —','Aberta'],n:3},
+ 'contas-receber':{s:'Financeiro',t:'Contas a receber',sc:'/financeiro/contas/receber',e:1,c:['Vencimento','Origem','Valor','Status'],linhas:i=>[fake('vencimento',i),['Lote Amil','Orçamento #882 (parcela 2/3)'][i%2],'R$ —','A receber'],n:2},
+ 'contas-bancarias':{s:'Financeiro',t:'Contas bancárias',sc:'/financeiro/contas/bancaria',e:1,tab:['Contas','Transferências','Conciliação'],c:['Conta','Banco','Saldo','Conciliação'],linhas:i=>[['Conta principal','Conta recebimentos'][i],['Banco A','Banco B'][i],'R$ —',['Conciliada até 30/11','Pendente'][i]],n:2},
+ fluxo:{s:'Financeiro',t:'Fluxo de caixa',sc:'/financeiro/fluxo',e:1,c:['Mês','Entradas','Saídas','Saldo'],linhas:i=>[['Set','Out','Nov','Dez'][i],'R$ —','R$ —','R$ —'],n:4},
+ nfe:{s:'Financeiro',t:'Notas fiscais',sc:'/financeiro/nfe',e:1,c:['Nº','Tomador','Valor','Emissão','Status'],linhas:i=>[`NFS-${9100+i}`,fake('paciente',i),fake('valor',i),fake('data',i),i%4?'Emitida':'Pendente'],n:5},
+ pos:{s:'Financeiro',t:'Maquininhas (POS)',sc:'/financeiro/pos',e:1,c:['Maquininha','Taxa débito','Taxa crédito','Ativa'],linhas:i=>[['POS recepção','POS 2º andar'][i],'—','—','Sim'],n:2},
+ comissionamento:{s:'Financeiro',t:'Comissionamento',sc:'/financeiro/comissionamento',e:1,tab:['Configurar','Histórico','Pagamentos','Relatório de lançamentos','Relatório de pagamentos'],c:['Profissional','Atendidos','Regra','Valor'],linhas:i=>[PROF[i].nome,180-i*15,'% por procedimento','R$ —'],n:6},
+ 'meu-saldo':{s:'Financeiro',t:'Meu saldo',sc:'/financeiro/comissionamento/saldo',b:[['Editar valor','editarSaldo']],k:[['Saldo atual','R$ —'],['Lançamentos no mês','14']],c:['Data','Descrição','Valor'],linhas:i=>[fake('data',i),PROC[i%4],'R$ —'],n:5},
+ 'curva-abc':{s:'Financeiro',t:'Curva ABC',sc:'/financeiro/curva',b:[['Configurar período','configCurva'],['Fixar paciente','fixarPaciente']],k:[['Grupo A (20%)','312'],['Grupo B (30%)','468'],['Grupo C (50%)','780']],c:['Paciente','Grupo','Total no período','Fixo','Opções'],linhas:i=>[fake('paciente',i),'ABC'[i%3],fake('total',i),i%4?'Não':'Sim','<button class="btn sm" onclick="modal(\'fixarPaciente\')">Editar</button>'],n:8},
+ 'rel-agendamentos':{s:'Relatórios',t:'Relatório de agendamentos',sc:'/atendimento/agendar-atendimentos/agendamento/relatorios',tab:['Agendamentos','Fila','Frequência','Procedimentos realizados','Quantidade','Solicitações'],f:[['Profissional','prof'],['Status','st'],['De','d'],['Até','d']],b:[['Excel','_excel']],c:['Código','Paciente','Telefone','Orçamento','Data e hora','Procedimento','Sala','Profissional','Agendado por','Status'],ag:true},
+ 'rel-pacientes':{s:'Relatórios',t:'Relatórios de pacientes',sc:'/comercial/clientes/relatorios',tab:['Geral','Aniversariantes','Por origem','Duplicados','Indicações'],b:[['Excel','_excel']],c:['Paciente','CPF','Data de nascimento','E-mail','Telefone','Origem'],n:8},
+ 'rel-orcamentos':{s:'Relatórios',t:'Relatórios de vendas',sc:'/comercial/orcamentos/relatorios',tab:['Orçamentos','Descontos','Liberados','Quantidades'],b:[['Excel','_excel']],c:['Orçamento','Paciente','Prescritor','Total','Desconto','Status'],linhas:i=>[880+i,fake('paciente',i),PROF[i%4].nome,fake('total',i),`${i%3*5}%`,['Orçado','Pendente','Liberado','Não realizado','Cancelado'][i%5]],n:8},
+ 'rel-financeiro':{s:'Relatórios',t:'Relatórios financeiros',sc:'/financeiro/entrada/relatorios/*',tab:['Formas de pagamento','Por período','Por procedimento','Recibos','Curva ABC'],b:[['Excel','_excel']],c:['Forma','Quantidade','Valor'],linhas:i=>[op('forma')[i],20+i*7,fake('valor',i)],n:6},
+ profissionais:{s:'Pessoas',t:'Profissionais',sc:'/humanos/profissionais',e:1,b:[['+ Profissional','profissional']],c:['Profissional','Especialidade','Conselho','Agenda','Opções'],linhas:i=>[PROF[i].nome,PROF[i].esp,`CRM-SP ${100000+i*731}`,'Seg–Sex','<button class="btn sm" onclick="modal(\'profissional\')">Editar</button>'],n:7},
+ colaboradores:{s:'Pessoas',t:'Colaboradores',sc:'/humanos/colaboradores',e:1,b:[['+ Colaborador','generico']],c:['Colaborador','Departamento','Perfil de acesso','Ativo'],linhas:i=>[['Recepção 1','Telefonia 1','Faturamento 1','Enfermagem 1'][i],['Recepção','Telefonia','Faturamento','Enfermagem'][i],['Recepção','Recepção','Financeiro','Clínico'][i],'Sim'],n:4},
+ departamentos:{s:'Pessoas',t:'Departamentos',sc:'/administracao/departamentos',b:[['+ Departamento','generico']],c:['Departamento','Pessoas'],linhas:i=>[['Administrativo','Comercial','Enfermagem','Faturamento','Recepção','Telefonia'][i],2+i],n:6},
+ formulas:{s:'Laboratório',t:'Fórmulas',sc:'/laboratorio/formulas',e:1,b:[['+ Fórmula','generico']],c:['Fórmula','Substâncias','Via'],linhas:i=>[`Fórmula ${i+1}`,2+i,['EV','IM'][i%2]],n:3},
+ industrializados:{s:'Laboratório',t:'Industrializados',sc:'/laboratorio/industrializados',e:1,c:['Produto','Fabricante','Apresentação'],linhas:i=>[`Produto ${i+1}`,'—','Ampola'],n:3},
+ 'lab-protocolos':{s:'Laboratório',t:'Protocolos do laboratório',sc:'/laboratorio/protocolos',e:1,c:['Protocolo','Fórmulas','Sessões'],linhas:i=>[`Protocolo ${i+1}`,2,6],n:3},
+ substancias:{s:'Laboratório',t:'Substâncias',sc:'/laboratorio/substancias',e:1,c:['Substância','Unidade'],linhas:i=>[['Ácido alfa-lipoico','Vitamina B12','Vitamina D'][i],'mg'],n:3},
+ salas:{s:'Cadastros',t:'Salas e leitos',sc:'/administracao/sala',b:[['+ Criar sala','sala']],c:['Sala','Leitos','Status','Opções'],linhas:i=>[SALAS[i].nome,SALAS[i].leitos,'Ativa',`<select style="width:auto" onchange="this.value==='Adicionar leito'?modal('leito'):this.value==='Editar'?modal('sala'):simula(this.value)"><option>Opções</option><option>Visualizar</option><option>Editar</option><option>Adicionar leito</option><option>Alterar status</option></select>`],n:18},
+ 'itens-controle':{s:'Cadastros',t:'Itens de controle',sc:'/administracao/equipamentos',b:[['+ Adicionar item','itemControle']],f:[['Tipo','Documentos|Equipamento|Equipamento clínico|Outros']],c:['Item','Tipo','Última calibração','Próxima','Status','Opções'],linhas:i=>[['Balança de bioimpedância','Esfigmomanômetro','Autoclave','Alvará sanitário'][i%4],['Equipamento clínico','Equipamento clínico','Equipamento','Documentos'][i%4],fake('data',i),fake('validade',i+3),i<2?'<span class="pill s-atrasado">Vencendo</span>':'OK',`<select style="width:auto" onchange="this.value==='Calibrar item'?modal('calibrar'):this.value==='Editar'?modal('itemControle'):simula(this.value)"><option>Opções</option><option>Visualizar</option><option>Editar</option><option>Calibrar item</option><option>Alterar status</option><option>Excluir item</option></select>`],n:4},
+ 'nao-conformidades':{s:'Cadastros',t:'Não conformidades',sc:'/administracao/nao-conformidades',e:1,tab:['Não conformidades','Etapas','Normas'],b:[['+ Criar','naoConf']],c:['Não conformidade','Etapa','Responsável','Status'],linhas:i=>[['Atraso recorrente na sala 3','Material vencido'][i%2],['Análise','Ação'][i%2],'Gestão','Aberta'],n:2},
+ origens:{s:'Cadastros',t:'Origens',sc:'Cadastros > Origens',b:[['+ Adicionar origem','origem']],c:['Origem','Pacientes','Opções'],linhas:i=>[op('origem')[i],100-i*12,'<button class="btn sm" onclick="modal(\'origem\')">Editar</button>'],n:6,nota:`Origem "WhatsApp (Jully)" preenchida sozinha quando o paciente vem pela Jully ${IC_EXTRA}.`},
+ categorias:{s:'Cadastros',t:'Categorias financeiras',sc:'/financeiro/categorias',b:[['+ Categoria','categoria']],c:['Categoria','Tipo','Opções'],linhas:i=>[op('cat')[i],'Entrada','<button class="btn sm" onclick="modal(\'categoria\')">Editar</button>'],n:20},
+ termos:{s:'Cadastros',t:'Termos',sc:'/administracao/termos',e:1,b:[['+ Termo','generico']],c:['Termo','Assinatura','Uso'],linhas:i=>[['Consentimento LGPD','Termo de procedimento injetável','Consentimento de teleconsulta'][i],'Digital','Por paciente'],n:3},
+ percentual:{s:'Cadastros',t:'Percentuais',sc:'/administracao/percentual',e:1,c:['Regra','Percentual'],linhas:i=>[['Desconto máximo sem senha','Taxa cartão'][i],['10%','—'][i]],n:2},
+ chamados:{s:'Suporte',t:'Meus chamados',sc:'/chamados',b:[['+ Abrir chamado','chamado']],c:['Chamado','Assunto','Departamento','Prioridade','Status','Data'],linhas:i=>[`TT-${1500+i}`,['Dúvida sobre relatório','Erro na agenda','Pedido de backup'][i%3],'Suporte técnico',['Normal','Alta','Baixa'][i%3],['Novo','Em análise','Aguardando solicitante','Resolvido'][i%4],fake('data',i)],n:4,nota:`No nosso sistema os chamados vão direto para a equipe de desenvolvimento ${IC_EXTRA}.`},
+ sugestoes:{s:'Suporte',t:'Sugestões e melhorias',sc:'/sugestoes/trending',b:[['+ Sugerir','sugestao']],tab:['Em alta','Novas','Aprovadas','Em evolução'],c:['Sugestão','Categoria','Votos','Comentários','Status'],linhas:i=>[['Agenda por cores de convênio','Relatório de faltas por profissional','Recibo por WhatsApp'][i%3],['Agenda','Relatórios','Financeiro'][i%3],20-i*3,i,['Nova','Aprovada','Em evolução'][i%3]],n:5},
+ academy:{s:'Suporte',t:'Academy',sc:'/academy',k:[['Cursos','0'],['Vídeos','0'],['Artigos','0']],nota:'Treinamentos internos da equipe (vídeos curtos por tela).'},
+ perfil:{s:'Suporte',t:'Meu perfil',sc:'/configuracoes/perfil',b:[['Alterar senha','senhaPerfil']],form:[['Nome','t'],['E-mail','t'],['Atalhos','t'],['Agenda padrão','s','prof'],['Receber notificações','c']]},
+ 'perfil-clinica':{s:'Suporte',t:'Perfil da clínica',sc:'/configuracoes/perfil/clinica',e:1,form:[['Nome da clínica','t','Instituto Castro'],['CNPJ','t'],['Endereço','t','Av. Paes de Barros, 1378 – Mooca'],['Mensagem de confirmação','a','Olá [NOME_PACIENTE], ...'],['Horário de funcionamento','t','Seg–Qui 8h–19h · Sex 8h–18h']]}
+};
+let tAba={};
+function telaGen(k){const s=T[k];if(!s)return V.inicio();const aba=tAba[k]||0;
+ let h=head(s.s,s.t,(s.b||[]).map(([l,m],i)=>`<a class="btn ${i===(s.b.length-1)?'folha':''}" onclick="${m==='_novoAg'?'novoAg()':m==='_bloq'?'novoBloqueio()':m==='_excel'?"simula('Exportação em Excel')":`modal('${m}')`}">${l}</a>`).join(''));
+ h+=`<div class="small muted" style="margin:-6px 0 10px">Equivalente no sistema atual: <code>${s.sc}</code>${s.e?' · <b>tela estimada</b> (sem permissão no mapeamento, montada pelo nome e pelos relatórios)':''}</div>`;
+ if(s.nota)h+=`<div class="note small">${s.nota}</div>`;
+ if(s.tab)h+=`<div class="tabs">${s.tab.map((t,i)=>`<span class="tab ${i===aba?'on':''}" onclick="tAba['${k}']=${i};telaGen('${k}')">${t}</span>`).join('')}</div>`;
+ if(s.k)h+=`<div class="grid g4" style="margin-bottom:14px">${s.k.map(([l,v])=>`<div class="card kpi"><div class="lbl">${l}</div><div class="val" style="font-size:22px">${v}</div></div>`).join('')}</div>`;
+ if(s.f)h+=`<div class="card" style="margin-bottom:12px"><div class="grid g4">${s.f.map(([l,o])=>o==='d'?campo([l,'d']):campo([l,'s',o])).join('')}</div><div class="row" style="justify-content:flex-end"><button class="btn sm pri" onclick="simula('Filtro aplicado')">Filtrar</button></div></div>`;
+ if(s.form)h+=`<div class="card">${form(typeof s.form==='string'?MOD[s.form][1]:s.form)}<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" onclick="simula('Salvo')">Salvar</button></div></div>`;
+ if(s.c){let linhas;
+  if(s.ag)linhas=AG.slice(0,12).map((a,i)=>s.c.map(c=>{const l=c.toLowerCase();return l==='paciente'?`<a href="/gestao/pacientes/${a.pac}">${pac(a.pac).nome}</a>`:l==='profissional'?prof(a.prof).nome:l==='status'?pill(a.st):l==='descrição'||l==='procedimento'?a.proc:l.startsWith('data')?`03/12/2026 ${a.hora}`:l==='sala'?a.sala:l==='telefone'?pac(a.pac).tel:l==='opções'?`<a class="btn sm" href="/gestao/agendamento/${a.id}">Visualizar</a>`:l==='código'?a.id+5000:fake(c,i)}));
+  else linhas=Array.from({length:s.n||6},(_,i)=>s.linhas?s.linhas(i):s.c.map(c=>fake(c,i)));
+  h+=`<div class="card">${tabela(s.c,linhas)}</div>`}
+ if(s.extra)h+=s.extra;
+ $('#view').innerHTML=h;
+ if(s.pre==='senha'&&!telaGen._ok){telaGen._ok=1;modal('senha')}}
+window.telaGen=telaGen;
+Object.keys(T).forEach(k=>{if(!V[k])V[k]=()=>telaGen(k)});
+
+/* ---------- agendamento (visualizar) ---------- */
+V.agendamento=id=>{const a=AG.find(x=>x.id==id)||AG[0],p=pac(a.pac);
+ $('#view').innerHTML=head('Agenda',`Agendamento · ${p.nome}`,`<a class="btn" onclick="modal('enviarWpp')">Confirmação por WhatsApp</a><a class="btn" href="/gestao/registro-ver/${3100+a.id}">Registro de atendimento</a><select style="width:auto" onchange="({'Adicionar movimentação':'movimentacao','Clonar agendamento':'clonar','Ajustar status':'ajustarStatus','Teleconsulta':'teleconsulta'})[this.value]&&modal(({'Adicionar movimentação':'movimentacao','Clonar agendamento':'clonar','Ajustar status':'ajustarStatus','Teleconsulta':'teleconsulta'})[this.value]);this.selectedIndex=0"><option>Mais opções</option><option>Adicionar movimentação</option><option>Clonar agendamento</option><option>Ajustar status</option><option>Teleconsulta</option></select>`)+
+ `<div class="small muted" style="margin:-6px 0 10px">Equivalente no sistema atual: <code>visualizar agendamento</code></div>
+ <div class="card"><div class="grid g3">${[['Procedimentos',a.proc],['Data','03/12/2026'],['Hora inicial',a.hora],['Hora final',HORAS[HORAS.indexOf(a.hora)+a.dur]||'—'],['Profissional',prof(a.prof).nome],['Sala',a.sala],['Leito','Leito 1'],['Status',pill(a.st)],['Responsável','Recepção'],['Data de agendamento','28/11/2026 14:02'],['Convênio',a.conv],['Descrição','—']].map(([l,v])=>`<div><label>${l}</label><div>${v}</div></div>`).join('')}</div></div>
+ <div class="card" style="margin-top:14px"><h2>Histórico</h2>${tabela(['Procedimento','Sessão','Total','Responsável','Status','Data da alteração','Observações'],[[a.proc,1,1,'Jully (WhatsApp)',pill('agendado'),'28/11 14:02','Pré-agendamento'],[a.proc,1,1,'Paciente (lembrete)',pill('confirmado'),'01/12 09:12','Confirmou pelo botão'],[a.proc,1,1,'Totem',pill('sala'),'03/12 '+a.hora,'Check-in']])}</div>`};
+/* ---------- registro de atendimento (visualizar) ---------- */
+V['registro-ver']=id=>{const p=PAC[(+id||0)%PAC.length];
+ $('#view').innerHTML=head('Atendimento',`Registro de atendimento #${id||3100}`,`<a class="btn folha" onclick="modal('evolucao')">+ Adicionar evolução</a>`)+
+ `<div class="small muted" style="margin:-6px 0 10px">Equivalente no sistema atual: <code>/atendimento/registro/{id}</code></div>
+ <div class="card"><div class="grid g3"><div><label>Paciente</label><a href="/gestao/pacientes/${p.id}">${p.nome}</a></div><div><label>Profissional</label>${PROF[0].nome}</div><div><label>Status</label><span class="pill">Gerado</span></div></div></div>
+ <div class="card" style="margin-top:14px"><h2>Procedimentos e consumo de estoque</h2>${tabela(['Procedimento','Sessão','Total','Descrição','Quantidade','Lote','Validade','Status'],[['Aplicação injetável',2,6,'Ácido alfa-lipoico 300 mg',1,'L2311','03/2027','Baixado'],['Aplicação injetável',2,6,'Seringa 5 ml',1,'S99','12/2028','Baixado']])}</div>
+ <div class="card" style="margin-top:14px"><h2>Evoluções</h2><div class="timeline small"><div class="it">03/12 10:41 · Evolução de retorno · ${PROF[0].nome}</div></div></div>`};
+/* ---------- adicionar paciente (página) ---------- */
+V['paciente-novo']=()=>{const sec=[
+ ['Informações básicas',[['Nome *'],['Nome social'],['Data de nascimento *','d'],['Sexo *','s','Feminino|Masculino|Outro'],['Estado civil','s','Solteiro(a)|Casado(a)|Divorciado(a)|Viúvo(a)'],['Nome da mãe'],['Nome do pai'],['Cônjuge'],['Peso (kg)','n'],['Altura (cm)','n']]],
+ ['Documentação',[['CPF *'],['RG'],['Órgão expedidor'],['Estado'],['Data de emissão','d'],['Passaporte'],['Paciente estrangeiro','c']]],
+ ['Contato',[['Telefone *'],['Celular *'],['WhatsApp'],['E-mail'],['Nome contato de emergência'],['Contato de emergência']]],
+ ['Endereço',[['CEP'],['Endereço'],['Número'],['Complemento'],['Bairro'],['Cidade'],['Referência']]],
+ ['Complementares',[['Escolaridade','s','Fundamental|Médio|Superior|Pós-graduação'],['Profissão'],['Renda mensal'],['Necessidades especiais'],['Plano de saúde *','s','Sim|Não'],['Convênio *','s','conv'],['Nome do convênio *'],['Número da carteirinha *'],['Observações','a']]],
+ ['Origem',[['Origem','s','origem']]],
+ ['Responsável financeiro',[['O próprio paciente','c'],['Nome'],['CPF'],['Telefone']]],
+ ['Tags',[['Tags','t','bariátrica, retorno']]]];
+ $('#view').innerHTML=head('Pacientes','Adicionar paciente',`<a class="btn" onclick="modal('formCadastro')">Formulário de cadastro</a><a class="btn" onclick="modal('foto')">Tirar foto</a><a class="btn" onclick="modal('imagem')">Adicionar imagem</a>`)+
+ `<div class="small muted" style="margin:-6px 0 10px">Equivalente no sistema atual: <code>/comercial/clientes/criar</code> · campos com * são obrigatórios como hoje</div>`+
+ sec.map(([t,cs])=>`<div class="card" style="margin-bottom:12px"><h2>${t}${t==='Complementares'?' <a class="btn sm" onclick="modal(\'novoConvenio\')">+ Novo convênio</a>':t==='Origem'?' <a class="btn sm" onclick="modal(\'origem\')">+ Nova origem</a>':''}</h2>${form(cs)}</div>`).join('')+
+ `<div class="row" style="justify-content:flex-end"><a class="btn" href="/gestao/pacientes">Cancelar</a><button class="btn pri" onclick="simula('Paciente cadastrado')">Salvar</button></div>`};
+/* ---------- criar orçamento (página) ---------- */
+V['orcamento-novo']=()=>{
+ $('#view').innerHTML=head('Vendas','Criar orçamento',`<a class="btn" onclick="modal('orcPaciente')">Cadastrar paciente</a>`)+
+ `<div class="small muted" style="margin:-6px 0 10px">Equivalente no sistema atual: <code>/comercial/orcamentos/criar</code></div>
+ <div class="card">${form([['Paciente *','s','pac'],['Prescritor *','s','prof']])}
+ <div class="tabs" style="margin-top:8px"><span class="tab on">Procedimentos</span><span class="tab" onclick="simula('Aba de protocolos')">Protocolos</span></div>
+ ${form([['Procedimentos *','s','proc'],['Sessões','n'],['Vezes','n'],['Periodicidade','s','Dose única|Diária|Semanal|Quinzenal|Mensal|Bimestral|Trimestral'],['Protocolos','s','Protocolo de infusões|Assessoria 1|Assessoria 2|Assessoria 3']])}
+ <div class="row"><button class="btn sm" onclick="modal('orcValores')">Valores (produtos / honorários)</button><button class="btn sm pri" onclick="simula('Procedimento adicionado')">Adicionar</button></div>
+ <div style="margin-top:12px">${tabela(['Procedimento','Quantidade','Periodicidade','Valor unitário','Valor total',''],[['Avaliação Assessoria',1,'Dose única','R$ 500,00','R$ 500,00','<button class="btn sm">Remover</button>'],['Bioimpedância',6,'Mensal','R$ —','R$ —','<button class="btn sm">Remover</button>']])}</div>
+ ${form([['Desconto','r','%|R$'],['Valor do desconto','t','0'],['Observações','a']])}
+ <div class="note small">Desconto acima do limite pede senha de quem autoriza. <a onclick="modal('senhaDesconto')" style="cursor:pointer;text-decoration:underline">Ver</a></div>
+ <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="modal('compartilhar')">Compartilhar via</button><button class="btn" onclick="simula('Orçamento salvo')">Salvar e sair</button><button class="btn pri" onclick="simula('Orçamento liberado')">Liberar orçamento</button></div></div>`};
+
+/* ---------- ajustes nas telas que já existiam ---------- */
+(function(){
+ const agOrig=V.agenda;V.agenda=()=>{agOrig();const r=document.querySelector('#view .head .row');if(r)r.innerHTML=`<select style="width:auto" onchange="const m={'Adicionar bloqueio':()=>novoBloqueio(),'Horários disponíveis':()=>modal('horarios'),'Lista de espera':()=>modal('listaEspera'),'Salas e leitos':()=>salasLeitos(),'Mensagem de confirmação':()=>modal('msgConfirmacao'),'Teleconsulta':()=>modal('teleconsulta'),'Pesquisar histórico':()=>modal('historico')};m[this.value]&&m[this.value]();this.selectedIndex=0"><option>Mais opções</option><option>Adicionar bloqueio</option><option>Horários disponíveis</option><option>Lista de espera</option><option>Salas e leitos</option><option>Mensagem de confirmação</option><option>Teleconsulta</option><option>Pesquisar histórico</option></select><a class="btn" onclick="modal('nota')">Adicionar nota</a><a class="btn folha" onclick="novoAg()">Agendar</a>`;
+  const lg=document.querySelector('#view .legend');if(lg)lg.insertAdjacentHTML('beforeend',' '+op('etiq').map(e=>`<span class="pill">${e}</span>`).join(''))};
+ window.salasLeitos=()=>abrir(`<div class="mh"><h2 style="margin:0">Salas e leitos</h2><button class="x" onclick="fechar()">×</button></div><div class="mb">${tabela(['Sala','Leitos','Ocupação agora'],SALAS.map((s,i)=>[s.nome,s.leitos,i%3?'Livre':'Em uso']))}</div><div class="mf"><button class="btn" onclick="fechar()">Fechar</button></div>`);
+ /* Agendar paciente igual ao atual: selecionar paciente ou cadastro rápido, com "completar cadastro" por e-mail ou WhatsApp */
+ const novoOrig=novoAg;window.novoAg=novoAg=function(h,pid){novoOrig(h,pid);const tb=document.querySelector('#modal .tabs');if(!tb)return;
+  tb.outerHTML=`<div class="tabs"><span class="tab on" onclick="this.classList.add('on');this.nextElementSibling.classList.remove('on');document.getElementById('cr').style.display='none'">Selecionar paciente</span><span class="tab" onclick="this.classList.add('on');this.previousElementSibling.classList.remove('on');document.getElementById('cr').style.display='block'">Cadastro rápido</span></div><div id="cr" style="display:none" class="card">${form([['Nome do paciente *'],['Paciente estrangeiro','c'],['Telefone *'],['Celular *'],['WhatsApp'],['CPF *'],['E-mail'],['Completar cadastro por e-mail','c'],['Completar cadastro por WhatsApp','c']])}<div class="row"><button class="btn sm" onclick="modal('enviarWpp')">Enviar link por WhatsApp</button><button class="btn sm" onclick="modal('vincular')">Vincular paciente</button></div></div>`;
+  const f=document.querySelector('#modal .mb .grid');if(f)f.insertAdjacentHTML('beforeend',`<div class="f"><label>Leito</label><select><option>Leito 1</option><option>Leito 2</option></select></div><div class="f"><label>Hora final</label><select>${HORAS.map(x=>`<option>${x}</option>`).join('')}</select></div>`)};
+ window.novoBloqueio=novoBloqueio=function(){modal('bloqRecorrente');document.querySelector('#modal h2').textContent='Adicionar bloqueio';const mb=document.querySelector('#modal .mb');mb.insertAdjacentHTML('afterbegin',`<div class="tabs"><span class="tab on">Simples</span><span class="tab" >Recorrente</span></div><div class="grid g2">${campo(['Início *','d'])}${campo(['Término *','d'])}</div>`)};
+ V.solicitacoes=()=>telaGen('solicitacoes');
+ T.solicitacoes={s:'Atendimento',t:'Solicitações',sc:'/atendimento/solicitacoes',b:[['+ Adicionar solicitação','solicitacao']],f:[['Tipo de data','Data de criação|Próximo agendamento'],['Status','Não iniciada|Em andamento|Agendado|Concluído|Cancelado'],['Profissional','prof'],['Paciente','pac'],['De','d'],['Até','d']],c:['#','Ação','Paciente','Profissional','Criada em','Status','Próx. agendamento','Opções'],linhas:i=>[1040+i,op('acoes')[i%7],fake('paciente',i),PROF[i%6].nome,fake('data',i),`<span class="pill">${['Não iniciada','Em andamento','Agendado','Concluído'][i%4]}</span>`,i%3?fake('data',i+5):'—',fake('opções',i)],n:10,nota:`A Jully lê as solicitações abertas e chama o paciente no WhatsApp para agendar ${IC_EXTRA}.`};
+ T['lista-espera'].c=['Paciente','Profissional','Prioridade','Observações','Data','Opções'];
+ V['lista-espera']=()=>telaGen('lista-espera');
+ /* Pacientes: filtro Ativo/Inativo/Todos, botão para a página de cadastro e abas de resumo/histórico/planos na ficha */
+ const pacOrig=V.pacientes;V.pacientes=id=>{pacOrig(id);
+  if(!id){const b=document.querySelector('#view .head .row');if(b)b.innerHTML=`<a class="btn" href="/gestao/rel-pacientes">Relatórios</a><a class="btn folha" href="/gestao/paciente-novo">+ Adicionar paciente</a>`;const s=document.querySelector('#view select');if(s)s.innerHTML='<option>Ativo</option><option>Inativo</option><option>Todos</option><option>Cadastro incompleto</option>';return}
+  const p=pac(+id)||PAC[0];
+  $('#view').insertAdjacentHTML('beforeend',`<div class="grid g4" style="margin-top:14px">${[['Movimentações','3','/gestao/movimentacoes'],['Orçamentos','2','/gestao/orcamentos'],['Atendimentos (histórico)','7','/gestao/agendamentos'],['Planos terapêuticos','2','/gestao/planos']].map(([t,v,u])=>`<a class="card kpi" href="${u}"><div class="lbl">${t}</div><div class="val">${v}</div></a>`).join('')}</div>
+  <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Histórico de agendamentos</h2><button class="btn sm" onclick="simula('Relatório gerado')">Gerar relatório</button></div><div class="grid g4">${campo(['Profissional','s','prof'])}${campo(['Status','s','st'])}${campo(['De','d'])}${campo(['Até','d'])}</div>${tabela(['Data','Procedimento','Profissional','Status'],AG.filter((a,i)=>i%9===p.id%9).slice(0,5).map(a=>['03/12/2026 '+a.hora,a.proc,prof(a.prof).nome,pill(a.st)]))}<div class="small muted">Data de criação: 12/03/2025 · Responsável pelo cadastro: Recepção</div></div>`)};
+ /* Orçamentos: criar abre a página igual à atual; filtros iguais */
+ const orcOrig=V.orcamentos;V.orcamentos=()=>{orcOrig();const b=document.querySelector('#view .head .row');if(b)b.innerHTML=`<a class="btn" href="/gestao/rel-orcamentos">Relatórios</a><a class="btn folha" href="/gestao/orcamento-novo">+ Criar orçamento</a>`;
+  const tb=document.querySelector('#view .tabs');if(tb)tb.insertAdjacentHTML('afterend',`<div class="card" style="margin-bottom:12px"><div class="grid g4">${campo(['Paciente','s','pac'])}${campo(['Responsável','s','Recepção|Comercial'])}${campo(['Prescritor','s','prof'])}${campo(['Procedimento','s','proc'])}${campo(['Status','s','Orçado|Pendente|Liberado|Não realizado|Cancelado'])}${campo(['De','d'])}${campo(['Até','d'])}</div></div>`)};
+ /* Automações: criar com gatilhos e variáveis iguais aos atuais */
+ window.novaAuto=novaAuto=()=>modal('automacao');
+ const relOrig=V.relacionamento;V.relacionamento=()=>{relOrig();const b=document.querySelector('#view .head .row');if(b)b.innerHTML=`<a class="btn" onclick="modal('termosSms')">Termos de SMS</a><a class="btn" onclick="modal('temporizador')">Temporizador</a><a class="btn folha" onclick="modal('automacao')">+ Criar automação</a>`};
+ /* Topo: ajuda e alertas como no sistema atual */
+ const me=document.querySelector('.top .me');if(me)me.insertAdjacentHTML('afterbegin',`<a class="btn sm" href="/gestao/itens-controle" title="Itens de controle vencendo">⚠ 2</a><a class="btn sm" href="/gestao/orcamentos-pendentes" title="Pagamentos pendentes">$ 26</a><a class="btn sm" onclick="modal('historico')">Histórico</a><a class="btn sm" onclick="modal('ajuda')">Ajuda</a>`);
+})();
 
 rota();
 </script>
