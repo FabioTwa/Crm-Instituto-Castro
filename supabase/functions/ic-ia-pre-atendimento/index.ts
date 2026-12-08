@@ -137,6 +137,7 @@ import { decidirEncerramento, ETAPA_ENCERRAMENTO, jaEncerrada, mensagensDaConver
 import { detectarAgendamento, detectarNegociacao, type EventoFunil } from "../_shared/funil-ia.ts";
 import { ehMensagemAutomatica } from "../_shared/mensagem-automatica.ts";
 import { motivoParaFicarQuieta, type MsgNova } from "../_shared/fim-de-conversa.ts";
+import { moverNaoLidasParaOFim } from "../_shared/turno-no-envio.ts";
 import {
   configRetomadaQueda,
   type ConfigRetomadaQueda,
@@ -259,6 +260,10 @@ class Pipeline {
   cfg: Record<string, string> = {};
   // Antes disso nao comeca a digitar: tempo de "leitura" da mensagem (marcarComoLidas).
   digitarDepoisDe = 0;
+  // criada_em da ultima mensagem do paciente lida ao montar a resposta; vai em
+  // cada balao (payload_raw.leu_ate) para a proxima rodada achar o que chegou
+  // durante o envio (_shared/turno-no-envio.ts).
+  leuAte: string | null = null;
   private vezDono: string | null = null;
   private vezProfundidade = 0;
   constructor(sb: SupabaseClient, body: Body) {
@@ -514,7 +519,10 @@ class Pipeline {
       tipo: "texto",
       zapi_message_id: envio.wamid,
       criada_em: agoraIso,
-      payload_raw: { ia: true, modelo: this.modelo, provedor: this.canal.provedor, decisao_log_id: log_id, ...marcadores },
+      payload_raw: {
+        ia: true, modelo: this.modelo, provedor: this.canal.provedor, decisao_log_id: log_id,
+        ...(this.leuAte ? { leu_ate: this.leuAte } : {}), ...marcadores,
+      },
     });
     if (error) console.error(LOG, "crm_conversas (ia) recusou:", error.message);
     const { error: errUpd } = await this.sb
@@ -876,6 +884,29 @@ async function rodarNaVez(
   ctx.mensagens = Array.isArray(ctx.mensagens) ? ctx.mensagens : [];
   // Conversa encerrada nao volta: a IA so ve o que veio depois do encerramento.
   ctx.mensagens = mensagensDaConversaAtual(ctx.mensagens, inicioConversa);
+  // Mensagem que chegou enquanto a Jully mandava os baloes da resposta anterior
+  // fica antes do ultimo balao no banco: vira a vez do paciente, nunca se perde.
+  {
+    const { data: ultIa, error: errUltIa } = await sb
+      .from("crm_conversas")
+      .select("payload_raw")
+      .eq("cliente_crm_id", body.cliente_crm_id)
+      .eq("autor", "ia")
+      .order("criada_em", { ascending: false })
+      .limit(1);
+    if (errUltIa) console.warn(LOG, "leu_ate: leitura falhou (segue sem reordenar):", errUltIa.message);
+    const leuAteAnterior = (ultIa as any[])?.[0]?.payload_raw?.leu_ate ?? null;
+    const r = moverNaoLidasParaOFim(ctx.mensagens, leuAteAnterior ? String(leuAteAnterior) : null);
+    if (r.movidas) {
+      ctx.mensagens = r.mensagens;
+      await p.log("contexto", "mensagem_durante_envio", { detalhe: { movidas: r.movidas } });
+    }
+  }
+  p.leuAte = ctx.mensagens.reduce<string | null>((max, m) => {
+    if (String(m.autor || "").toLowerCase() !== "lead") return max;
+    const t = Date.parse(String(m.criada_em || ""));
+    return Number.isFinite(t) && (!max || t > Date.parse(max)) ? String(m.criada_em) : max;
+  }, null);
   const ultimaDoLead = [...ctx.mensagens].reverse().find((m) => String(m.autor || "").toLowerCase() === "lead");
   const textoLead = String((ultimaDoLead && ultimaDoLead.exibicao) || "").trim();
   await p.log("contexto", "ok", {
