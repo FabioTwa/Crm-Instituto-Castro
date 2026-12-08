@@ -50,6 +50,9 @@
 //                       (conversa -> em_conversa; lead pergunta valor/convenio/formato
 //                       -> negociacao; IA propoe horario -> agendamento_pendente)
 //
+// NUMEROS SEM IA: crm_ia_config.numeros_sem_ia = a Jully nunca responde esses
+// telefones (decisao='numero_sem_ia'); a conversa entra no CRM normalmente.
+//
 // FASE DE TESTE: crm_ia_config.numeros_teste preenchida = so esses telefones sao
 // atendidos (os demais: decisao='fora_dos_numeros_teste'). Ver _shared/ia-teste.ts.
 //
@@ -661,6 +664,10 @@ async function rodar(sb: SupabaseClient, body: Body): Promise<Record<string, unk
 
   // Fase de teste (crm_ia_config.numeros_teste / modo_sombra, _shared/ia-teste.ts).
   const fase = faseTeste(cfg, p.para);
+  if (fase.semIa) {
+    await p.log("flags", "numero_sem_ia");
+    return { ok: true, decisao: "numero_sem_ia" };
+  }
   if (!fase.atende) {
     await p.log("flags", "fora_dos_numeros_teste");
     return { ok: true, decisao: "fora_dos_numeros_teste" };
