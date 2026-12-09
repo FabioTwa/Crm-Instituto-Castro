@@ -110,7 +110,7 @@ import {
 } from "../_shared/consentimento.ts";
 import { dentroDoHorario, partesNoFuso, TZ_PADRAO } from "../_shared/horario.ts";
 import { faseTeste } from "../_shared/ia-teste.ts";
-import { decidirRajada, rajadaDoConfig } from "../_shared/rajada.ts";
+import { decidirRajada, rajadaDoConfig, RODADA_ESPERA_MAX_MS, rodadaAnteriorEnviando } from "../_shared/rajada.ts";
 import { decidirFollowup, followupsDoConfig, instrucaoFollowup, podeMandarFollowup, textoFollowupFixo } from "../_shared/ia-followup.ts";
 import {
   dataHoraLocal,
@@ -694,6 +694,7 @@ async function rodar(sb: SupabaseClient, body: Body): Promise<Record<string, unk
   if (body.conversa_id) {
     const rajada = rajadaDoConfig(cfg);
     const inicioEspera = Date.now();
+    let esperouRodada = false;
     for (;;) {
       const { data: ult, error: errUlt } = await sb
         .from("crm_conversas")
@@ -712,9 +713,32 @@ async function rodar(sb: SupabaseClient, body: Body): Promise<Record<string, unk
         await p.log("rajada", "absorvida", { detalhe: { esperou_ms: Date.now() - inicioEspera } });
         return { ok: true, decisao: "absorvida_na_rajada" };
       }
-      if (d.acao === "responder") break;
+      if (d.acao === "responder") {
+        // Rodada anterior ainda mandando os baloes: espera terminar e responde
+        // tudo junto, numa resposta so (rajada.ts, caso Angela 09/12/2026).
+        // Desliga com crm_ia_config.rajada_esperar_rodada = 'false'.
+        if (String(cfg.rajada_esperar_rodada ?? "true").toLowerCase() !== "false" &&
+          Date.now() - inicioEspera < rajada.tetoMs + RODADA_ESPERA_MAX_MS) {
+          const { data: logs, error: errLogs } = await sb
+            .from("ia_decisoes_log")
+            .select("etapa_pipeline, decisao, criado_em, detalhe")
+            .eq("cliente_crm_id", body.cliente_crm_id)
+            .in("etapa_pipeline", ["claude", "pos_validacao", "fila", "envio", "rajada"])
+            .order("criado_em", { ascending: false })
+            .limit(10);
+          if (errLogs) console.warn(LOG, "rajada: leitura da rodada anterior falhou (segue):", errLogs.message);
+          if (!errLogs && rodadaAnteriorEnviando((logs as any[]) || [], Date.now())) {
+            if (!esperouRodada) await p.log("rajada", "esperando_rodada_anterior");
+            esperouRodada = true;
+            await new Promise((r) => setTimeout(r, 1000));
+            continue;
+          }
+        }
+        break;
+      }
       await new Promise((r) => setTimeout(r, d.ms));
     }
+    if (esperouRodada) await p.log("rajada", "resposta_unica", { detalhe: { esperou_ms: Date.now() - inicioEspera } });
   }
 
   return await rodarNaVez(sb, body, p, cfg, card, fase);
