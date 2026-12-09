@@ -48,3 +48,40 @@ export function decidirRajada(args: {
   if (restanteTeto <= 0) return { acao: "responder" };
   return { acao: "esperar", ms: Math.max(RAJADA_PASSO_MS, Math.min(silencio - parado, restanteTeto)) };
 }
+
+// Rodada anterior ainda respondendo (caso Angela, 09/12/2026): a paciente
+// escreveu enquanto a Jully mandava os baloes da resposta anterior (cada uma
+// leva ~10 s de "digitando"). A rajada so olhava o silencio da paciente, entao
+// uma segunda rodada lia a conversa pela metade e respondia por cima, repetindo
+// a abertura ("Imagino, Angela..." duas vezes). Agora a rodada nova espera a
+// anterior terminar e responde tudo junto, numa resposta so.
+//
+// Le os registros mais recentes do card (ia_decisoes_log, mais novo primeiro).
+// O mais recente que importa diz se ainda ha resposta saindo. Registro velho
+// (mais que janelaMs) nunca segura: rodada que morreu no meio nao trava a Jully.
+export const RODADA_JANELA_MS = 120000;
+export const RODADA_ESPERA_MAX_MS = 120000;
+
+export type LogRodada = { etapa_pipeline: string; decisao: string; criado_em: string; detalhe?: unknown };
+
+const ETAPAS_RODADA = new Set(["claude", "pos_validacao", "fila", "envio", "rajada"]);
+
+export function rodadaAnteriorEnviando(logs: LogRodada[], agoraMs: number, janelaMs = RODADA_JANELA_MS): boolean {
+  for (const l of logs) {
+    const etapa = String(l.etapa_pipeline || "");
+    if (!ETAPAS_RODADA.has(etapa)) continue;
+    const quando = Date.parse(String(l.criado_em || ""));
+    if (!Number.isFinite(quando) || agoraMs - quando > janelaMs) return false;
+    const decisao = String(l.decisao || "");
+    if (etapa === "claude") return decisao === "respondeu";
+    if (etapa === "pos_validacao") return decisao !== "sem_texto";
+    if (etapa === "fila") return decisao !== "sem_vez" && decisao !== "sem_trava";
+    if (etapa === "rajada") return false;
+    // envio: so a parte do meio de uma resposta em baloes segura.
+    const d = (l.detalhe && typeof l.detalhe === "object" ? l.detalhe : {}) as Record<string, unknown>;
+    const de = Number(d.de);
+    const parte = Number(d.parte);
+    return decisao === "enviada" && Number.isFinite(de) && Number.isFinite(parte) && parte < de;
+  }
+  return false;
+}
