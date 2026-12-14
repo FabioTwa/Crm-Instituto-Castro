@@ -672,7 +672,9 @@ begin
 
   -- 6h em diante (dias úteis): a exportação da noite precisa ter chegado
   -- (alguma exportação ok do Support Clinic desde as 20h da véspera).
-  if extract(isodow from v_local) between 1 and 5 and v_local::time >= '06:00'
+  -- Só vale quando já há totem ativo (antes disso a exportação do totem não roda).
+  if exists (select 1 from public.ic_totem_aparelhos where ativo and tipo = 'totem')
+     and extract(isodow from v_local) between 1 and 5 and v_local::time >= '06:00'
      and not exists (select 1 from public.ic_totem_exportacoes
                       where origem = 'support_clinic' and status = 'ok'
                         and criada_em >= ((v_local::date - 1) + time '20:00') at time zone 'America/Sao_Paulo')
