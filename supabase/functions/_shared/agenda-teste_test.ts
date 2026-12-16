@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert";
 import {
-  agendaTesteLigadaPara, buscarOpcoes, chaveEspecialidade, chaveOperadora, conferirConvenioTeste, type Consulta, contextoPaciente,
+  afirmaReservaSemReservar, agendaTesteLigadaPara, bloqueioDaBusca, buscarOpcoes, conferirDeNovoTeste, notaCpfs, chaveEspecialidade, chaveOperadora, conferirConvenioTeste, type Consulta, contextoPaciente,
   cpfValido, diaLocal, faixaDe, historicoInicial, lembreteDevido, lerComandoTeste, montarPromptAgenda, motivoBloqueioAgenda,
   notaInternaFalta, type Profissional, removerSecoes, retornoLiberadoEm, SECOES_SUBSTITUIDAS, slotsDoDia, textoLembrete,
   textoPosFalta, validarReserva,
@@ -162,7 +162,10 @@ Deno.test("convenio simulado cobre cada caso", () => {
   assertEquals(conferirConvenioTeste("Amil", "123456780").status, "inativo");
   assertEquals(conferirConvenioTeste("Amil", "123456789").status, "portal_indisponivel");
   assertEquals(conferirConvenioTeste("Porto", "123").status, "dados_incompletos");
-  assertEquals(conferirConvenioTeste("Bradesco Saúde", "123456781").status, "equipe_confere");
+  assertEquals(conferirConvenioTeste("Bradesco Saúde", "123456781").status, "dados_incompletos");
+  assertEquals(conferirConvenioTeste("Bradesco Saúde", "123456781", "Nacional Flex").status, "ativo");
+  assert(!/equipe/.test(conferirConvenioTeste("Amil", "123456789").orientacao.replace("não diga que a equipe", "")));
+  assertEquals(conferirDeNovoTeste("Amil").status, "ativo");
   assertEquals(conferirConvenioTeste("Unimed", "123456781").status, "nao_atendido");
   assertEquals(conferirConvenioTeste("Hapvida", "123456781").status, "nao_atendido");
 });
@@ -208,7 +211,7 @@ Deno.test("textos de lembrete e pos-falta", () => {
 Deno.test("nota interna para o medico quando faltou na ultima", () => {
   const h = historico();
   const n = notaInternaFalta(h, AGORA);
-  assert(n && n.includes("faltou") && n.includes("filho"));
+  assert(n && n.includes("faltou em") && n.includes("filho") && !n.includes("última consulta"));
   const semFalta = h.filter((c) => c.status !== "faltou");
   assertEquals(notaInternaFalta(semFalta, AGORA), null);
 });
@@ -253,4 +256,34 @@ Deno.test("feriado nao tem horario", () => {
   // 25/12/2026 e sexta: Paulo atende sexta de manha, mas e Natal.
   assertEquals(slotsDoDia(PROFS[4], "2026-12-25", AGORA, []).length, 0);
   assert(slotsDoDia(PROFS[4], "2027-01-08", AGORA, []).length > 0);
+});
+
+Deno.test("busca so depois de particular ou convenio conferido", () => {
+  assertEquals(bloqueioDaBusca("", [])?.erro, "pagamento_nao_informado");
+  assertEquals(bloqueioDaBusca("particular", []), null);
+  assertEquals(bloqueioDaBusca("Amil", [])?.erro, "convenio_nao_conferido");
+  assertEquals(bloqueioDaBusca("Amil", [{ operadora: "amil", status: "inativo" }])?.erro, "convenio_nao_conferido");
+  assertEquals(bloqueioDaBusca("Amil Saúde", [{ operadora: "amil", status: "ativo" }]), null);
+});
+
+Deno.test("CPF conferido na hora, sem repetir o numero", () => {
+  const ruim = notaCpfs("Ricardo, 111.111.111-11")!;
+  assert(ruim.includes("INVÁLIDO") && !ruim.includes("111.111"));
+  assert(notaCpfs("meu cpf é 529.982.247-25")!.includes("válido"));
+  assert(notaCpfs("52998224725")!.includes("final 25"));
+  assertEquals(notaCpfs("quinta às 10h"), null);
+});
+
+Deno.test("trava: falar em reserva antes de gravar", () => {
+  assert(afirmaReservaSemReservar(["Ótimo! Reservei essa opção na minha lista."], false));
+  assert(afirmaReservaSemReservar(["Vou deixar o seu horário separado: terça às 8h."], false));
+  assert(!afirmaReservaSemReservar(["Pronto, reservei sua consulta."], true));
+  assert(!afirmaReservaSemReservar(["Assim que você confirmar, eu reservo."], false));
+  assert(!afirmaReservaSemReservar(["Sua consulta está marcada para segunda."], false));
+});
+
+Deno.test("prompt: tira a regra antiga da central conferir o convenio depois", () => {
+  const base = removerSecoes(montarSystemPrompt({ primeiroNome: null, funil: null, etapa: null, exemplos: [], agoraLocal: "quarta-feira, 16/12/2026 14:00", preAgendamento: null }), SECOES_SUBSTITUIDAS);
+  assert(!/depois que o agendamento é concluído/.test(base));
+  assert(!/verifica a elegibilidade do convênio depois do agendamento/.test(base));
 });

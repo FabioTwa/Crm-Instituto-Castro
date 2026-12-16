@@ -9,7 +9,7 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import {
   agendaTesteLigadaPara, buscarOpcoes, CHAVES_AGENDA_TESTE, type ChaveLembrete, type Consulta, conferirConvenioTeste,
-  contextoPaciente, cpfValido, DIAS_CONTEXTO_AGENDA, diaLocal, FERRAMENTAS_AGENDA, historicoInicial, lembreteDevido,
+  afirmaReservaSemReservar, bloqueioDaBusca, conferirDeNovoTeste, contextoPaciente, cpfValido, notaCpfs, DIAS_CONTEXTO_AGENDA, diaLocal, FERRAMENTAS_AGENDA, historicoInicial, lembreteDevido,
   lerComandoTeste, MAX_MENSAGENS_CONTEXTO, montarPromptAgenda, motivoBloqueioAgenda, MS_AGRUPAR_AGENDA, notaInternaFalta,
   ordenarPorInicio, type Profissional, removerSecoes, resumoOpcoes, SECOES_SUBSTITUIDAS, STATUS_ATIVOS, TEXTO_AJUDA_TESTE,
   TEXTO_SEGURO_AGENDA, textoLembrete, textoPosFalta, validarReserva, diaLegivel, horaLegivel, chaveOperadora,
@@ -160,6 +160,8 @@ function soConsultaDoPaciente(e: Estado, id: unknown): Consulta | null {
 
 async function executarFerramenta(e: Estado, nome: string, input: any): Promise<Record<string, unknown>> {
   if (nome === "buscar_horarios") {
+    const bloqueio = bloqueioDaBusca(input?.pagamento, e.convenios);
+    if (bloqueio) return { ok: false, ...bloqueio };
     const ativas = await consultasAtivas(e.sb);
     const r = buscarOpcoes({
       profissionais: e.profs, consultasAtivas: ativas, historico: e.historico,
@@ -172,7 +174,7 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
   }
 
   if (nome === "conferir_convenio") {
-    const r = conferirConvenioTeste(String(input?.operadora || ""), String(input?.carteirinha || ""));
+    const r = conferirConvenioTeste(String(input?.operadora || ""), String(input?.carteirinha || ""), input?.plano ? String(input.plano) : null);
     const final = soDigitos(String(input?.carteirinha || "")).slice(-4);
     e.convenios.push({ operadora: r.operadora, status: r.status, carteirinha_final: final });
     await gravarMensagem(e.sb, e.tel, "ferramenta", `convênio ${r.operadora}: ${r.status}`, {
@@ -339,7 +341,7 @@ async function responderComIA(e: Estado, cfg: Record<string, string>, sistema: s
     }
     const texto = blocos.filter((b) => b?.type === "text").map((b) => String(b.text || "")).join("\n\n").trim();
     const baloes = partesDaResposta(paraWhatsApp(texto));
-    const bloqueio = baloes.length ? motivoBloqueioAgenda(baloes) : "vazio";
+    const bloqueio = !baloes.length ? "vazio" : motivoBloqueioAgenda(baloes) || (afirmaReservaSemReservar(baloes, usadas.includes("reservar")) ? "reserva_antes_de_gravar" : null);
     if (bloqueio && !revisou) {
       // Uma revisao: pede para reescrever sem o que a trava barrou.
       revisou = true;
@@ -380,7 +382,15 @@ async function tratarComando(sb: Supa, tel: string, comando: string, profs: Prof
     if (!alvo) {
       resposta = ["🧪 Não há consulta marcada para simular a falta. Marque uma com a Jully primeiro."];
     } else {
-      await sb.from("ic_agt_consultas").update({ status: "faltou", motivo_falta: null, atualizado_em: new Date().toISOString() }).eq("id", alvo.id);
+      // A falta so faz sentido no passado: a consulta vai para ontem, no mesmo horario.
+      const dur = Date.parse(alvo.fim) - Date.parse(alvo.inicio);
+      const ini = new Date(Date.parse(alvo.inicio));
+      const ontem = new Date(agora.getTime() - 86400000);
+      ini.setUTCFullYear(ontem.getUTCFullYear(), ontem.getUTCMonth(), ontem.getUTCDate());
+      if (ini.getTime() > agora.getTime()) ini.setTime(ini.getTime() - 86400000);
+      alvo.inicio = ini.toISOString();
+      alvo.fim = new Date(ini.getTime() + dur).toISOString();
+      await sb.from("ic_agt_consultas").update({ status: "faltou", motivo_falta: null, inicio: alvo.inicio, fim: alvo.fim, atualizado_em: new Date().toISOString() }).eq("id", alvo.id);
       await gravarMensagem(sb, tel, "sistema", `falta simulada: ${alvo.id}`, { comando, consulta: alvo.id }, messageId);
       const baloes = textoPosFalta(nome, alvo);
       const env = await enviarBaloes(sb, tel, baloes, null, 0, simular);
@@ -469,6 +479,16 @@ export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel:
   const { data: depois } = await sb.from("ic_agt_mensagens").select("id").eq("telefone", tel).eq("de", "paciente").gt("id", entradaId).limit(1);
   if (depois && (depois as any[]).length) return { agenda_teste: "agrupada" };
 
+  return await responderAgora(sb, cfg, tel, profs, messageId, texto, simular, null);
+}
+
+// Monta o contexto, chama a IA e envia. Com "novidade" (sem mensagem nova do
+// paciente), a Jully retoma a conversa por conta propria (ex.: o convenio que
+// nao deu para conferir agora foi conferido de novo).
+async function responderAgora(
+  sb: Supa, cfg: Record<string, string>, tel: string, profs: Profissional[], messageId: string | null, texto: string,
+  simular: boolean, novidade: string | null,
+): Promise<Record<string, unknown>> {
   const agora = new Date();
   const nome = await nomeDoCard(sb, tel);
   const { count } = await sb.from("ic_agt_consultas").select("id", { count: "exact", head: true }).eq("telefone", tel);
@@ -502,8 +522,13 @@ export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel:
       }
     }
   }
-  const ultimas = (pendentes.length ? pendentes : [texto]).join("\n");
-  const conversa = `CONVERSA ATÉ AGORA (últimos ${DIAS_CONTEXTO_AGENDA} dias):\n${hist.join("\n") || "(primeira mensagem)"}\n\nÚLTIMA(S) MENSAGEM(NS) DO PACIENTE, AINDA SEM RESPOSTA:\n${ultimas}`;
+  const ultimas = novidade ? "" : (pendentes.length ? pendentes : [texto]).join("\n");
+  const cpfs = ultimas ? notaCpfs(ultimas) : null;
+  const conversa = `CONVERSA ATÉ AGORA (últimos ${DIAS_CONTEXTO_AGENDA} dias):\n${hist.join("\n") || "(primeira mensagem)"}\n\n` +
+    (novidade
+      ? `NOVIDADE (o paciente não mandou mensagem nova; você retoma a conversa por conta própria, sem novo cumprimento longo):\n${novidade}`
+      : `ÚLTIMA(S) MENSAGEM(NS) DO PACIENTE, AINDA SEM RESPOSTA:\n${ultimas}`) +
+    (cpfs ? `\n\nCONFERÊNCIA DO CPF: ${cpfs}` : "");
 
   // 4) Prompt: a Jully de sempre, com o agendamento completo no lugar do antigo.
   const p = partesNoFuso(agora);
@@ -544,6 +569,11 @@ export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): 
   if (!cfg) return 0;
   const lista = numerosTeste(cfg.agenda_teste_numeros);
   if (!lista.length) return 0;
+  try {
+    await conveniosPendentes(sb, cfg, lista, agora);
+  } catch (e) {
+    console.error(LOG, "convenios pendentes:", e instanceof Error ? e.message : e);
+  }
   const { data, error } = await sb.from("ic_agt_consultas").select(COLUNAS_CONSULTA)
     .in("telefone", lista).in("status", [...STATUS_ATIVOS])
     .gt("inicio", agora.toISOString()).lt("inicio", new Date(agora.getTime() + 49 * 3600000).toISOString());
@@ -581,4 +611,44 @@ export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): 
     if (env) enviados++;
   }
   return enviados;
+}
+
+// ---------------------------------------------------------------------------
+// Convenio que nao deu para conferir (portal fora): a Jully confere de novo
+// sozinha depois de MIN_REPESCAGEM e retoma a conversa com o resultado.
+// Chamado junto com os lembretes (1x por minuto).
+// ---------------------------------------------------------------------------
+
+const MIN_REPESCAGEM = 5;
+const MAX_HORAS_REPESCAGEM = 6;
+
+async function conveniosPendentes(sb: Supa, cfg: Record<string, string>, lista: string[], agora: Date): Promise<number> {
+  const ate = new Date(agora.getTime() - MIN_REPESCAGEM * 60000).toISOString();
+  const desde = new Date(agora.getTime() - MAX_HORAS_REPESCAGEM * 3600000).toISOString();
+  const { data, error } = await sb.from("ic_agt_mensagens").select("id, telefone, dados, criado_em")
+    .in("telefone", lista).eq("de", "ferramenta").eq("dados->>ferramenta", "conferir_convenio")
+    .gte("criado_em", desde).order("id");
+  if (error) {
+    console.error(LOG, "repescagem: leitura falhou:", error.message);
+    return 0;
+  }
+  // Ultima conferencia de cada telefone: so repesca se ela foi portal_indisponivel.
+  const ultima = new Map<string, any>();
+  for (const l of (data as any[]) || []) ultima.set(String(l.telefone), l);
+  const profs = await lerProfissionais(sb);
+  let feitas = 0;
+  for (const [tel, l] of ultima) {
+    if (l.dados?.resultado !== "portal_indisponivel" || String(l.criado_em) > ate) continue;
+    const r = conferirDeNovoTeste(String(l.dados?.operadora || ""));
+    // Grava antes de responder: a proxima rodada ja ve a conferencia nova e nao repete.
+    const id = await gravarMensagem(sb, tel, "ferramenta", `convênio ${r.operadora}: ${r.status} (nova conferência)`, {
+      ferramenta: "conferir_convenio", operadora: r.operadora, plano: l.dados?.plano ?? null,
+      carteirinha_final: l.dados?.carteirinha_final ?? "", resultado: r.status, repescagem_de: l.id,
+    });
+    if (id === null) continue;
+    await responderAgora(sb, cfg, tel, profs, null, "", false,
+      `Você conferiu de novo o convênio ${r.operadora} e agora deu: ${r.status}. ${r.orientacao} Avise a pessoa em uma frase e, se ela ainda quiser marcar, busque e ofereça os horários pelo convênio.`);
+    feitas++;
+  }
+  return feitas;
 }

@@ -324,7 +324,7 @@ export function notaInternaFalta(historico: readonly Consulta[], agora: Date): s
   const u = passadas[passadas.length - 1];
   if (!u || u.status !== "faltou") return null;
   const motivo = u.motivo_falta ? `, motivo informado: ${u.motivo_falta}` : ", motivo não informado";
-  return `Paciente faltou na última consulta (${dataCurta(diaLocal(new Date(u.inicio)))}, ${u.especialidade} com ${u.profissional_nome}${motivo}).`;
+  return `Paciente faltou em ${dataCurta(diaLocal(new Date(u.inicio)))} (${u.especialidade} com ${u.profissional_nome}${motivo}).`;
 }
 
 // ---------------------------------------------------------------------------
@@ -622,7 +622,6 @@ export type StatusConvenio =
   | "inativo" // robo conferiu: plano inativo ou sem cobertura aqui
   | "portal_indisponivel" // robo nao conseguiu conferir
   | "dados_incompletos" // falta a carteirinha
-  | "equipe_confere" // operadora da planilha (sem robo): a equipe confere e agenda
   | "nao_atendido"; // operadora fora da lista (ou nao atende consulta)
 
 export type ResultadoConvenio = { status: StatusConvenio; operadora: string; orientacao: string };
@@ -647,7 +646,7 @@ const PLANILHA_CONSULTA = new Set(["bradesco", "sulamerica", "allianz", "mediser
 // Regras da simulacao (para o Fabio testar cada caso):
 //   carteirinha com menos de 6 digitos -> dados_incompletos
 //   termina em 0 -> inativo; termina em 9 -> portal_indisponivel; outro -> ativo
-export function conferirConvenioTeste(operadora: string, carteirinha: string): ResultadoConvenio {
+export function conferirConvenioTeste(operadora: string, carteirinha: string, plano: string | null = null): ResultadoConvenio {
   const op = chaveOperadora(operadora);
   const dig = soDigitos(carteirinha || "");
   if (op === "particular") return { status: "ativo", operadora: "particular", orientacao: "Particular: siga para os horários." };
@@ -658,17 +657,54 @@ export function conferirConvenioTeste(operadora: string, carteirinha: string): R
       return { status: "inativo", operadora: op, orientacao: "O portal mostrou o plano inativo ou sem cobertura para consulta aqui. Explique com cuidado e ofereça a consulta particular. Não diga que o paciente deve dinheiro nem dê detalhes do plano." };
     }
     if (ult === "9") {
-      return { status: "portal_indisponivel", operadora: op, orientacao: "Não foi possível conferir agora. Diga que a equipe confere o convênio e já retorna; não ofereça horário pelo convênio. Se ela quiser, pode marcar como particular." };
+      return { status: "portal_indisponivel", operadora: op, orientacao: "O portal da operadora não respondeu agora. Diga que não conseguiu confirmar o plano neste momento, que VOCÊ vai conferir de novo em alguns minutos e volta aqui com os horários. Não ofereça horário pelo convênio antes disso e não diga que a equipe vai conferir ou retornar. Se ela preferir não esperar, pode marcar como particular." };
     }
     return { status: "ativo", operadora: op, orientacao: "Plano ativo e atendido aqui. Diga 'seu plano está ativo e é atendido aqui' (nunca 'está coberto') e siga para os horários." };
   }
   if (PLANILHA_CONSULTA.has(op)) {
-    return { status: "equipe_confere", operadora: op, orientacao: "Convênio aceito pela lista do Instituto, mas ainda sem conferência automática: a equipe de agendamento confere o plano e marca com a pessoa. Use passar_para_equipe com motivo 'convenio'. Se ela preferir, pode marcar como particular agora." };
+    // Operadoras da planilha do Instituto: a Jully confere pelo plano (no
+    // teste, qualquer plano informado conta como aceito).
+    if (!String(plano || "").trim()) {
+      return { status: "dados_incompletos", operadora: op, orientacao: "Peça o nome do plano (vem escrito na carteirinha ou no app da operadora) e chame conferir_convenio de novo com o plano." };
+    }
+    return { status: "ativo", operadora: op, orientacao: "Plano aceito pela lista do Instituto. Diga 'seu plano é atendido aqui' (nunca 'está coberto') e siga para os horários." };
   }
   if (op === "unimed") {
     return { status: "nao_atendido", operadora: op, orientacao: "Por este convênio o Instituto atende só a cirurgia bariátrica; consultas não. Ofereça a consulta particular." };
   }
   return { status: "nao_atendido", operadora: op, orientacao: "Convênio fora da lista do Instituto. Ofereça a consulta particular, sem dizer que o convênio é atendido." };
+}
+
+// Nova conferencia depois de portal_indisponivel (teste: o portal "voltou").
+export function conferirDeNovoTeste(operadora: string): ResultadoConvenio {
+  const op = chaveOperadora(operadora);
+  return { status: "ativo", operadora: op, orientacao: "Na nova conferência o plano apareceu ativo e atendido aqui." };
+}
+
+// buscar_horarios so roda depois de saber particular ou convenio, e convenio
+// so depois de conferido "ativo" nesta conversa.
+export function bloqueioDaBusca(
+  pagamento: unknown,
+  convenios: readonly { operadora: string; status: string }[],
+): { erro: string; orientacao: string } | null {
+  const p = String(pagamento ?? "").trim();
+  if (!p) return { erro: "pagamento_nao_informado", orientacao: "Antes de buscar horários, pergunte se a consulta é particular ou pelo convênio." };
+  const op = chaveOperadora(p);
+  if (op === "particular") return null;
+  if (convenios.some((c) => c.operadora === op && c.status === "ativo")) return null;
+  return { erro: "convenio_nao_conferido", orientacao: "Confira o convênio com conferir_convenio antes de mostrar qualquer horário pelo convênio." };
+}
+
+// CPFs que a pessoa mandou nas ultimas mensagens: confere na hora (o texto da
+// nota nunca repete o CPF inteiro).
+export function notaCpfs(texto: string): string | null {
+  const achados = [...String(texto || "").matchAll(/(?<!\d)(\d{3}\.?\d{3}\.?\d{3}-?\d{2})(?!\d)/g)].map((m) => soDigitos(m[1]));
+  if (!achados.length) return null;
+  return achados
+    .map((d) => cpfValido(d)
+      ? `CPF informado (final ${d.slice(-2)}): válido.`
+      : `CPF informado (final ${d.slice(-2)}): INVÁLIDO. Diga com gentileza que o CPF não confere e peça de novo; não diga que recebeu ou anotou.`)
+    .join(" ");
 }
 
 export function cpfValido(cpf: string): boolean {
@@ -784,6 +820,13 @@ export function motivoBloqueioAgenda(baloes: readonly string[]): string | null {
   return null;
 }
 
+// Fala em reserva feita sem ter chamado reservar nesta resposta.
+export function afirmaReservaSemReservar(baloes: readonly string[], usouReservar: boolean): boolean {
+  if (usouReservar) return false;
+  const t = semAcento(baloes.join("\n"));
+  return /\b(reservei|separei|ja reservado|deixei\s+(o\s+|esse\s+|seu\s+|o\s+seu\s+)?horario\s+separado|vou\s+deixar\s+(o\s+|esse\s+|seu\s+|o\s+seu\s+)?horario\s+separado)\b/.test(t);
+}
+
 export const TEXTO_SEGURO_AGENDA = [
   "Só um instante, por favor, que eu já confiro tudo certinho para você 😊",
 ];
@@ -805,14 +848,15 @@ export const FERRAMENTAS_AGENDA = [
         turno: { type: "string", enum: ["manha", "tarde", "qualquer"] },
         a_partir_de: { type: ["string", "null"], description: "YYYY-MM-DD, se o paciente pediu a partir de um dia." },
         tipo: { type: "string", enum: ["primeira", "retorno"] },
+        pagamento: { type: "string", description: "\"particular\" ou o nome da operadora do convênio (já conferido com conferir_convenio)." },
         pedido_medico_retorno: { type: "boolean", description: "true só se o paciente disser que o médico pediu o retorno antes do 32º dia." },
       },
-      required: ["especialidades", "turno", "tipo"],
+      required: ["especialidades", "turno", "tipo", "pagamento"],
     },
   },
   {
     name: "conferir_convenio",
-    description: "Confere o convênio (elegibilidade) ANTES de oferecer horário pelo convênio. Não use para particular.",
+    description: "Confere o convênio (elegibilidade) ANTES de oferecer horário pelo convênio. Não use para particular. Para Bradesco, SulAmérica, Allianz, Mediservice e NotreDame, informe também o plano.",
     input_schema: {
       type: "object",
       properties: {
@@ -907,6 +951,9 @@ export function removerSecoes(prompt: string, titulos: readonly string[]): strin
   return partes
     .filter((p) => !titulos.some((t) => p.startsWith(`# ${t}`)))
     .join("\n")
+    // Regra antiga: a central conferia o convenio depois do agendamento.
+    .replace(/ A central de agendamento do Instituto é quem verifica a elegibilidade do convênio, depois que o agendamento é concluído,[^\n]*?desejado\."\)\. Nunca garanta a cobertura antes\./g, " Você mesma confere o convênio (conferir_convenio) antes de oferecer horário. Nunca garanta a cobertura.")
+    .replace(/a central de agendamento verifica a elegibilidade do convênio depois do agendamento, e analisa/g, "a central de agendamento analisa")
     .replace(/propor_agendamento|solicitar_agendamento/g, "reservar")
     .replace(/encaminhar_central/g, "passar_para_equipe");
 }
@@ -972,12 +1019,13 @@ Especialidades com agenda: ${args.especialidades.join(", ")}.
 ## Ordem do atendimento para marcar
 1. Entenda o que a pessoa procura e qual especialidade (ou quais) ela quer.
 2. Pergunte se é primeira consulta ou retorno. Retorno: a regra do Instituto é a partir do 32º dia depois da última consulta na mesma especialidade, salvo pedido do médico. Se ainda não deu o prazo, explique com leveza e ofereça a partir da data liberada. Se a pessoa disser que o médico pediu para voltar antes, use pedido_medico_retorno.
-3. Particular ou convênio. CONVÊNIO: confira com conferir_convenio ANTES de oferecer qualquer horário pelo convênio ("Um instante, vou confirmar seu plano."). Siga a orientação que a ferramenta devolver. Nunca diga "está coberto" nem "cirurgia aprovada".
+3. Particular ou convênio: pergunte SEMPRE antes de buscar ou oferecer qualquer horário (buscar_horarios exige essa resposta). CONVÊNIO: confira com conferir_convenio antes ("Um instante, vou confirmar seu plano."). Siga a orientação que a ferramenta devolver. Nunca diga "está coberto" nem "cirurgia aprovada". A conferência do convênio é sua: nunca diga que a central ou a equipe vai conferir, verificar a cobertura ou retornar.
 4. Médico: se a pessoa já passou com alguém da especialidade (lista abaixo), sugira o mesmo médico ("Quer manter com a Dra. X, com quem você já passou?"). Se ela pedir um médico, use profissional_preferido.
 5. Mais de uma especialidade (ex.: endócrino e nutrição, gastro e psicóloga, ginecologia e endócrino): pergunte se ela prefere fazer tudo no mesmo dia e, se sim, busque todas juntas. A busca devolve dias em que todos os médicos encaixam, uma consulta depois da outra.
 6. Dia e turno de preferência, depois buscar_horarios. Ofereça no máximo 2 ou 3 opções, de forma simples ("Tenho quinta, 18/12, às 10h com a Dra. Helena e às 10h15 com a Dra. Beatriz. Pode ser?").
-7. Outra especialidade no mesmo dia: se a busca trouxer "outras_no_dia", ofereça UMA vez, leve e sem insistir, depois que a pessoa escolher o horário ("Aproveitando que você já vem na quinta, temos horário com a endocrinologista logo depois, às 11h. Quer aproveitar?"). Se ela não quiser, siga.
-8. Antes de gravar, repita o resumo (dia, hora, médico, especialidade, particular ou convênio) e pergunte se está certo. Com o "sim", chame reservar com os itens EXATOS da busca. Só diga que está marcado depois que reservar devolver ok.
+7. Outra especialidade no mesmo dia (pedido do Instituto, obrigatório): se a opção escolhida trouxer "outras_no_dia", ofereça UMA vez, leve e sem insistir, logo depois que a pessoa escolher o horário. Depois de ginecologia, ofereça sempre a gastroenterologia ou a endocrinologia que vier em "outras_no_dia" ("Aproveitando que você já vem na quinta, temos horário com a endocrinologista logo depois, às 11h. Quer aproveitar?"). Se ela não quiser, siga.
+8. Antes de gravar, repita o resumo (dia, hora, médico, especialidade, particular ou convênio) e pergunte se está certo. Com o "sim", chame reservar com os itens EXATOS da busca. Só diga que está marcado depois que reservar devolver ok. Antes disso o horário NÃO está guardado (outras pessoas marcam em paralelo): nunca diga "reservei", "separei" ou "deixei o horário separado"; diga "assim que você confirmar, eu reservo".
+- CPF: quando houver "CONFERÊNCIA DO CPF" abaixo, siga o que ela diz.
 9. Confirmação: dia, hora e médico de cada consulta, endereço (Av. Paes de Barros, 1378 — Mooca), estacionamento com manobrista, chegar 15 minutos antes, documento com foto (e carteirinha, se convênio) e check-in no totem pelo CPF. Diga que vai mandar um lembrete antes da consulta.
 - Se reservar devolver horario_ocupado: peça desculpas em uma frase ("esse horário acabou de ser preenchido") e ofereça a próxima opção da busca (ou busque de novo).
 
@@ -992,12 +1040,13 @@ Especialidades com agenda: ${args.especialidades.join(", ")}.
 - Você manda lembretes 48 h, 24 h e 3 h antes. Quando a pessoa responder a um lembrete confirmando, use confirmar_presenca e agradeça curto. Se quiser trocar, siga como remarcação.
 
 ## Quando passar para a equipe (passar_para_equipe)
-- Urgência (oriente pronto-socorro ou 192 na hora), dúvida clínica, reclamação, pedido explícito para falar com uma pessoa, convênio que a equipe confere (orientação da ferramenta), cirurgia que precisa de avaliação antes de marcar.
+- Só nestes casos: urgência (oriente pronto-socorro ou 192 na hora), dúvida clínica, reclamação, pedido explícito para falar com uma pessoa, cirurgia que precisa de avaliação antes de marcar.
 - Diga que a equipe vai dar sequência, sem prometer horário de retorno.
+- Agendamento, conferência de convênio, remarcação e desmarcação são sempre seus, do começo ao fim: nunca passe para a equipe nem diga que alguém vai retornar sobre isso.
 
 ## Nunca
 - Nunca invente horário, médico, especialidade, valor ou regra. Horário só de buscar_horarios.
-- Nunca diga que não sabe; quando faltar algo, diga quem confirma (a equipe ou o médico na consulta).
+- Nunca diga que não sabe; quando faltar algo, diga que o médico confirma na consulta.
 - Nunca fale de sistema, agenda eletrônica, robô, teste, simulação ou qualquer coisa técnica.
 - Nunca diagnostique, indique remédio ou dose, nem prometa resultado (CFM 2.336/2023).
 - Horário escrito como "10h" ou "10h30"; datas como "quinta, 18/12".
