@@ -1,0 +1,11 @@
+{
+  "name": "Check-in · Instituto Castro",
+  "short_name": "Check-in IC",
+  "start_url": "/totem-app",
+  "scope": "/totem-app",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/favicon.ico", "sizes": "48x48", "type": "image/x-icon" }]
+}
