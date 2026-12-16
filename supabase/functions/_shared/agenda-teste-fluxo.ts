@@ -1,0 +1,654 @@
+// Fluxo do agendamento completo pela Jully (TESTE, 16/12/2026): banco, IA e
+// envio. Regras puras em agenda-teste.ts; guia em docs/guia-agenda-teste-jully.md.
+//
+// So roda para os numeros de crm_ia_config.agenda_teste_numeros. Tudo fica nas
+// tabelas de teste (SQL 66): ic_agt_profissionais (agenda ficticia),
+// ic_agt_consultas (consultas do teste) e ic_agt_mensagens (TODA a conversa,
+// inclusive o que as ferramentas fizeram). Nada vai para card, Support Clinic,
+// grupo ou avisos do time.
+import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import {
+  agendaTesteLigadaPara, buscarOpcoes, CHAVES_AGENDA_TESTE, type ChaveLembrete, type Consulta, conferirConvenioTeste,
+  afirmaReservaSemReservar, bloqueioDaBusca, conferirDeNovoTeste, contextoPaciente, cpfValido, notaCpfs, DIAS_CONTEXTO_AGENDA, diaLocal, FERRAMENTAS_AGENDA, historicoInicial, lembreteDevido,
+  lerComandoTeste, MAX_MENSAGENS_CONTEXTO, montarPromptAgenda, motivoBloqueioAgenda, MS_AGRUPAR_AGENDA, notaInternaFalta,
+  ordenarPorInicio, type Profissional, removerSecoes, resumoOpcoes, SECOES_SUBSTITUIDAS, STATUS_ATIVOS, TEXTO_AJUDA_TESTE,
+  TEXTO_SEGURO_AGENDA, textoLembrete, textoPosFalta, validarReserva, diaLegivel, horaLegivel, chaveOperadora,
+} from "./agenda-teste.ts";
+import { montarSystemPrompt, paraWhatsApp, partesDaResposta } from "./ia-prompt.ts";
+import { numerosTeste } from "./ia-teste.ts";
+import { canonicoTelefone, soDigitos } from "./telefone.ts";
+import { canalDaCasa } from "./aviso-interno.ts";
+import { enviarTextoCanal } from "./whatsapp-envio.ts";
+import { enviarTextoZapi, lerMensagemZapi, msLeitura, segundosDigitando } from "./zapi.ts";
+import { partesNoFuso } from "./horario.ts";
+
+type Supa = SupabaseClient<any, "public", any>;
+
+const LOG = "[agenda-teste]";
+const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+const MAX_RODADAS_FERRAMENTA = 8;
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function lerConfig(sb: Supa): Promise<Record<string, string> | null> {
+  const { data, error } = await sb.from("crm_ia_config").select("chave, valor").in("chave", CHAVES_AGENDA_TESTE);
+  if (error) {
+    console.error(LOG, "config ilegivel:", error.message);
+    return null;
+  }
+  const cfg: Record<string, string> = {};
+  for (const r of (data as any[]) || []) cfg[r.chave] = String(r.valor ?? "").trim();
+  return cfg;
+}
+
+async function gravarMensagem(
+  sb: Supa, tel: string, de: "paciente" | "jully" | "sistema" | "ferramenta", texto: string,
+  dados: Record<string, unknown> | null = null, messageId: string | null = null,
+): Promise<number | null> {
+  const { data, error } = await sb.from("ic_agt_mensagens")
+    .insert({ telefone: tel, de, texto: texto.slice(0, 4000), dados, message_id: messageId }).select("id").single();
+  if (error) {
+    console.error(LOG, "mensagem nao gravada:", error.message);
+    return null;
+  }
+  return (data as any)?.id ?? null;
+}
+
+async function lerProfissionais(sb: Supa): Promise<Profissional[]> {
+  const { data, error } = await sb.from("ic_agt_profissionais").select("id, nome, especialidade, minutos, grade, ativo").order("ordem");
+  if (error) {
+    console.error(LOG, "agenda ficticia ilegivel:", error.message);
+    return [];
+  }
+  return ((data as any[]) || []).map((p) => ({
+    id: String(p.id), nome: String(p.nome), especialidade: String(p.especialidade), minutos: Number(p.minutos) || 15,
+    grade: Array.isArray(p.grade) ? p.grade : [], ativo: p.ativo !== false,
+  }));
+}
+
+function paraConsulta(l: any): Consulta {
+  return {
+    id: String(l.id), telefone: String(l.telefone), profissional_id: String(l.profissional_id), profissional_nome: String(l.profissional_nome),
+    especialidade: String(l.especialidade), inicio: new Date(l.inicio).toISOString(), fim: new Date(l.fim).toISOString(),
+    tipo: l.tipo === "retorno" ? "retorno" : "primeira", pagamento: String(l.pagamento || "particular"), status: l.status,
+    motivo_falta: l.motivo_falta ?? null, motivo_desmarcou: l.motivo_desmarcou ?? null, pedido_medico_retorno: !!l.pedido_medico_retorno,
+    nota_interna: l.nota_interna ?? null, lembretes_enviados: Array.isArray(l.lembretes_enviados) ? l.lembretes_enviados : [],
+    criado_em: new Date(l.criado_em).toISOString(),
+  };
+}
+
+const COLUNAS_CONSULTA = "id, telefone, profissional_id, profissional_nome, especialidade, inicio, fim, tipo, pagamento, status, motivo_falta, motivo_desmarcou, pedido_medico_retorno, nota_interna, lembretes_enviados, criado_em";
+
+async function consultasDo(sb: Supa, tel: string): Promise<Consulta[]> {
+  const { data, error } = await sb.from("ic_agt_consultas").select(COLUNAS_CONSULTA).eq("telefone", tel).order("inicio");
+  if (error) {
+    console.error(LOG, "consultas ilegiveis:", error.message);
+    return [];
+  }
+  return ((data as any[]) || []).map(paraConsulta);
+}
+
+async function consultasAtivas(sb: Supa): Promise<Consulta[]> {
+  const { data, error } = await sb.from("ic_agt_consultas").select(COLUNAS_CONSULTA)
+    .in("status", [...STATUS_ATIVOS]).gte("inicio", new Date(Date.now() - 86400000).toISOString());
+  if (error) {
+    console.error(LOG, "agenda ativa ilegivel:", error.message);
+    return [];
+  }
+  return ((data as any[]) || []).map(paraConsulta);
+}
+
+// Primeiro uso (ou #teste reiniciar): historico inicial para testar retorno,
+// medico de antes, falta com motivo e desmarcacao.
+async function semearHistorico(sb: Supa, tel: string, nome: string | null, profs: Profissional[], agora: Date): Promise<void> {
+  const linhas = historicoInicial(agora, profs).map((c) => ({ ...c, telefone: tel, paciente_nome: nome, origem: "historico_inicial" }));
+  if (!linhas.length) return;
+  const { error } = await sb.from("ic_agt_consultas").insert(linhas);
+  if (error) console.error(LOG, "historico inicial nao gravado:", error.message);
+}
+
+async function nomeDoCard(sb: Supa, tel: string): Promise<string | null> {
+  const { data } = await sb.from("clientes_crm").select("nome").eq("numero_whatsapp", tel).is("deleted_at", null).limit(1).maybeSingle();
+  const nome = String((data as any)?.nome || "").replace(/\s+\d{4}$/, "").trim();
+  if (!nome || /^sem\s*nome/i.test(nome)) return null;
+  return nome.split(/\s+/)[0].replace(/[^\p{L}'-]/gu, "") || null;
+}
+
+// ---------------------------------------------------------------------------
+// Envio como pessoa (le, digita, um balao por vez)
+// ---------------------------------------------------------------------------
+
+async function enviarBaloes(sb: Supa, tel: string, baloes: string[], messageIdLido: string | null, leitura: number, simular = false): Promise<number> {
+  // Simulador (ic-agenda-simulador): nada sai pelo WhatsApp.
+  if (simular) return baloes.length;
+  const canal = await canalDaCasa(sb, LOG);
+  if (!canal) {
+    console.error(LOG, "sem canal de envio");
+    return 0;
+  }
+  const zapi = canal.provedor === "zapi" ? { instancia: canal.instancia, token: canal.token, clientToken: canal.clientToken } : null;
+  if (zapi && messageIdLido) await lerMensagemZapi(zapi, tel, messageIdLido, LOG);
+  if (leitura > 0) await esperar(msLeitura(leitura));
+  let enviados = 0;
+  for (let i = 0; i < baloes.length; i++) {
+    if (i > 0) await esperar(1000 + Math.floor(Math.random() * 1500));
+    const r = zapi
+      ? await enviarTextoZapi({ canal: zapi, para: tel, texto: baloes[i], prefixoLog: LOG, delayTyping: segundosDigitando(baloes[i]) })
+      : await enviarTextoCanal(canal, tel, baloes[i], LOG, { simularDigitacao: true });
+    if (!r.ok) break;
+    enviados++;
+  }
+  return enviados;
+}
+
+// ---------------------------------------------------------------------------
+// Ferramentas (o servidor executa e confere tudo)
+// ---------------------------------------------------------------------------
+
+type Estado = {
+  sb: Supa;
+  tel: string;
+  agora: Date;
+  profs: Profissional[];
+  historico: Consulta[];
+  nome: string | null;
+  convenios: { operadora: string; status: string; carteirinha_final: string }[];
+};
+
+function soConsultaDoPaciente(e: Estado, id: unknown): Consulta | null {
+  return e.historico.find((c) => c.id === String(id || "")) || null;
+}
+
+async function executarFerramenta(e: Estado, nome: string, input: any): Promise<Record<string, unknown>> {
+  if (nome === "buscar_horarios") {
+    const bloqueio = bloqueioDaBusca(input?.pagamento, e.convenios);
+    if (bloqueio) return { ok: false, ...bloqueio };
+    const ativas = await consultasAtivas(e.sb);
+    const r = buscarOpcoes({
+      profissionais: e.profs, consultasAtivas: ativas, historico: e.historico,
+      especialidades: Array.isArray(input?.especialidades) ? input.especialidades.map(String) : [],
+      profissionalPreferido: input?.profissional_preferido ?? null, turno: input?.turno, aPartirDe: input?.a_partir_de ?? null,
+      tipo: input?.tipo === "retorno" ? "retorno" : "primeira", pedidoMedicoRetorno: !!input?.pedido_medico_retorno, agora: e.agora,
+    });
+    await gravarMensagem(e.sb, e.tel, "ferramenta", resumoOpcoes(r), { ferramenta: nome, entrada: input, resultado: r });
+    return r as unknown as Record<string, unknown>;
+  }
+
+  if (nome === "conferir_convenio") {
+    const r = conferirConvenioTeste(String(input?.operadora || ""), String(input?.carteirinha || ""), input?.plano ? String(input.plano) : null);
+    const final = soDigitos(String(input?.carteirinha || "")).slice(-4);
+    e.convenios.push({ operadora: r.operadora, status: r.status, carteirinha_final: final });
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `convênio ${r.operadora}: ${r.status}`, {
+      ferramenta: nome, operadora: r.operadora, plano: input?.plano ?? null, carteirinha_final: final, resultado: r.status,
+    });
+    return r as unknown as Record<string, unknown>;
+  }
+
+  if (nome === "reservar") {
+    const itens = Array.isArray(input?.itens) ? input.itens.map((i: any) => ({ profissional_id: String(i?.profissional_id || ""), inicio: String(i?.inicio || "") })) : [];
+    const tipo = input?.tipo === "retorno" ? "retorno" : "primeira";
+    if (!cpfValido(String(input?.cpf || ""))) return { ok: false, erro: "cpf_invalido", orientacao: "Peça o CPF de novo, com gentileza (11 números)." };
+    const nomeCompleto = String(input?.nome_completo || "").replace(/\s+/g, " ").trim();
+    if (nomeCompleto.split(" ").length < 2) return { ok: false, erro: "nome_incompleto", orientacao: "Peça o nome completo." };
+    const pagamento = String(input?.pagamento || "particular").trim();
+    const op = chaveOperadora(pagamento);
+    if (op !== "particular") {
+      const ok = e.convenios.some((c) => c.operadora === op && c.status === "ativo");
+      if (!ok) return { ok: false, erro: "convenio_nao_conferido", orientacao: "Confira o convênio com conferir_convenio antes de marcar pelo convênio (ou marque como particular, se a pessoa preferir)." };
+    }
+    const substitui = input?.substitui_consulta_id ? soConsultaDoPaciente(e, input.substitui_consulta_id) : null;
+    if (input?.substitui_consulta_id && !substitui) return { ok: false, erro: "consulta_para_remarcar_nao_encontrada" };
+    const ativas = await consultasAtivas(e.sb);
+    const v = validarReserva({
+      itens, profissionais: e.profs, consultasAtivas: ativas, historico: e.historico, tipo,
+      pedidoMedicoRetorno: !!input?.pedido_medico_retorno, ignorarConsultaId: substitui?.id ?? null, agora: e.agora,
+    });
+    if (!v.ok) {
+      await gravarMensagem(e.sb, e.tel, "ferramenta", `reserva recusada: ${v.erro}`, { ferramenta: nome, entrada: { ...input, cpf: "***" }, erro: v.erro, detalhe: v.detalhe ?? null });
+      return { ok: false, erro: v.erro, detalhe: v.detalhe ?? null };
+    }
+    const nota = notaInternaFalta(e.historico, e.agora);
+    const cpf = soDigitos(String(input.cpf));
+    const linhas = v.itens.map((it) => ({
+      telefone: e.tel, paciente_nome: nomeCompleto, cpf_final: cpf.slice(-4), profissional_id: it.profissional_id,
+      profissional_nome: it.profissional, especialidade: it.especialidade, inicio: it.inicio, fim: it.fim, tipo, pagamento: op === "particular" ? "particular" : pagamento,
+      carteirinha_final: input?.carteirinha ? soDigitos(String(input.carteirinha)).slice(-4) : null, status: "agendada",
+      pedido_medico_retorno: !!input?.pedido_medico_retorno, nota_interna: nota, origem: "jully",
+    }));
+    const { data, error } = await e.sb.from("ic_agt_consultas").insert(linhas).select(COLUNAS_CONSULTA);
+    if (error) {
+      // Corrida: alguem pegou o horario entre a conferencia e a gravacao (indice unico).
+      const ocupado = /duplicate|unique|ic_agt_consultas_horario/i.test(error.message);
+      console.error(LOG, "reserva nao gravada:", error.message);
+      return { ok: false, erro: ocupado ? "horario_ocupado" : "falha_ao_gravar" };
+    }
+    if (substitui) {
+      await e.sb.from("ic_agt_consultas").update({ status: "desmarcada", motivo_desmarcou: String(input?.motivo_remarcacao || "remarcou") , atualizado_em: new Date().toISOString() })
+        .eq("id", substitui.id).eq("telefone", e.tel);
+    }
+    const novas = ((data as any[]) || []).map(paraConsulta);
+    e.historico.push(...novas);
+    if (substitui) substitui.status = "desmarcada";
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `reservado: ${novas.map((c) => `${diaLegivel(diaLocal(new Date(c.inicio)))} ${horaLegivel(c.inicio)} ${c.especialidade}`).join(" + ")}`, {
+      ferramenta: nome, consultas: novas.map((c) => c.id), substitui: substitui?.id ?? null, nota_interna: nota,
+    });
+    return {
+      ok: true,
+      consultas: novas.map((c) => ({ id: c.id, dia: diaLegivel(diaLocal(new Date(c.inicio))), hora: horaLegivel(c.inicio), profissional: c.profissional_nome, especialidade: c.especialidade })),
+      remarcou: substitui ? substitui.id : null,
+    };
+  }
+
+  if (nome === "desmarcar") {
+    const c = soConsultaDoPaciente(e, input?.consulta_id);
+    if (!c || !(STATUS_ATIVOS as readonly string[]).includes(c.status)) return { ok: false, erro: "consulta_nao_encontrada" };
+    const motivo = String(input?.motivo || "").slice(0, 300) || "não informado";
+    const { error } = await e.sb.from("ic_agt_consultas").update({ status: "desmarcada", motivo_desmarcou: motivo, atualizado_em: new Date().toISOString() })
+      .eq("id", c.id).eq("telefone", e.tel);
+    if (error) return { ok: false, erro: "falha_ao_gravar" };
+    c.status = "desmarcada";
+    c.motivo_desmarcou = motivo;
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `desmarcada: ${c.id}`, { ferramenta: nome, consulta: c.id, motivo });
+    return { ok: true };
+  }
+
+  if (nome === "confirmar_presenca") {
+    const c = soConsultaDoPaciente(e, input?.consulta_id);
+    if (!c || !(STATUS_ATIVOS as readonly string[]).includes(c.status)) return { ok: false, erro: "consulta_nao_encontrada" };
+    await e.sb.from("ic_agt_consultas").update({ status: "confirmada", atualizado_em: new Date().toISOString() }).eq("id", c.id).eq("telefone", e.tel);
+    c.status = "confirmada";
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `confirmada: ${c.id}`, { ferramenta: nome, consulta: c.id });
+    return { ok: true };
+  }
+
+  if (nome === "registrar_motivo_falta") {
+    const c = soConsultaDoPaciente(e, input?.consulta_id);
+    if (!c || c.status !== "faltou") return { ok: false, erro: "falta_nao_encontrada" };
+    const motivo = String(input?.motivo || "").slice(0, 300);
+    if (!motivo) return { ok: false, erro: "motivo_vazio" };
+    await e.sb.from("ic_agt_consultas").update({ motivo_falta: motivo, atualizado_em: new Date().toISOString() }).eq("id", c.id).eq("telefone", e.tel);
+    c.motivo_falta = motivo;
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `motivo da falta: ${motivo}`, { ferramenta: nome, consulta: c.id, motivo });
+    return { ok: true };
+  }
+
+  if (nome === "passar_para_equipe") {
+    // No teste nada vai ao grupo nem ao time: fica registrado para conferencia.
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `passaria para a equipe: ${String(input?.motivo || "outro")}`, {
+      ferramenta: nome, motivo: input?.motivo ?? null, resumo: String(input?.resumo || "").slice(0, 500),
+    });
+    return { ok: true, observacao: "Equipe avisada. Diga à pessoa que a equipe vai dar sequência, sem prometer horário." };
+  }
+
+  return { ok: false, erro: "ferramenta_desconhecida" };
+}
+
+// ---------------------------------------------------------------------------
+// IA (Claude com ferramentas)
+// ---------------------------------------------------------------------------
+
+async function chamarClaude(apiKey: string, modelo: string, sistema: string, mensagens: any[]): Promise<{ data: any; ok: boolean; status: number }> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 50000);
+  try {
+    const r = await fetch(ANTHROPIC_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: modelo, max_tokens: 1500, system: sistema, tools: FERRAMENTAS_AGENDA, messages: mensagens }),
+      signal: ctl.signal,
+    });
+    const data: any = await r.json().catch(() => ({}));
+    if (!r.ok) console.error(LOG, "Anthropic devolveu", r.status, String(data?.error?.message || "").slice(0, 200));
+    return { data, ok: r.ok, status: r.status };
+  } catch (err) {
+    console.error(LOG, "IA sem resposta:", err instanceof Error ? err.message : err);
+    return { data: null, ok: false, status: 0 };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function responderComIA(e: Estado, cfg: Record<string, string>, sistema: string, conversa: string): Promise<{ texto: string; tokensIn: number; tokensOut: number; erro: string | null; ferramentas: string[] }> {
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY") || "";
+  if (!apiKey) return { texto: "", tokensIn: 0, tokensOut: 0, erro: "sem_chave", ferramentas: [] };
+  const modelo = cfg.modelo || "claude-sonnet-5-5";
+  const mensagens: any[] = [{ role: "user", content: conversa }];
+  let tokensIn = 0, tokensOut = 0;
+  const usadas: string[] = [];
+  let revisou = false;
+  for (let rodada = 0; rodada < MAX_RODADAS_FERRAMENTA; rodada++) {
+    const r = await chamarClaude(apiKey, modelo, sistema, mensagens);
+    if (!r.ok || !r.data) return { texto: "", tokensIn, tokensOut, erro: `http_${r.status}`, ferramentas: usadas };
+    tokensIn += r.data?.usage?.input_tokens || 0;
+    tokensOut += r.data?.usage?.output_tokens || 0;
+    const blocos: any[] = Array.isArray(r.data.content) ? r.data.content : [];
+    const chamadas = blocos.filter((b) => b?.type === "tool_use");
+    if (chamadas.length) {
+      mensagens.push({ role: "assistant", content: blocos });
+      const resultados = [];
+      for (const ch of chamadas) {
+        usadas.push(ch.name);
+        let res: Record<string, unknown>;
+        try {
+          res = await executarFerramenta(e, ch.name, ch.input || {});
+        } catch (err) {
+          console.error(LOG, "ferramenta falhou:", ch.name, err instanceof Error ? err.message : err);
+          res = { ok: false, erro: "falha_interna" };
+        }
+        resultados.push({ type: "tool_result", tool_use_id: ch.id, content: JSON.stringify(res).slice(0, 12000) });
+      }
+      mensagens.push({ role: "user", content: resultados });
+      continue;
+    }
+    const texto = blocos.filter((b) => b?.type === "text").map((b) => String(b.text || "")).join("\n\n").trim();
+    const baloes = partesDaResposta(paraWhatsApp(texto));
+    const bloqueio = !baloes.length ? "vazio" : motivoBloqueioAgenda(baloes) || (afirmaReservaSemReservar(baloes, usadas.includes("reservar")) ? "reserva_antes_de_gravar" : null);
+    if (bloqueio && !revisou) {
+      // Uma revisao: pede para reescrever sem o que a trava barrou.
+      revisou = true;
+      mensagens.push({ role: "assistant", content: blocos.length ? blocos : [{ type: "text", text: "(vazio)" }] });
+      mensagens.push({ role: "user", content: `A revisão do Instituto barrou essa resposta (motivo: ${bloqueio}). Reescreva a resposta ao paciente seguindo as regras, sem isso.` });
+      continue;
+    }
+    return { texto: bloqueio ? "" : texto, tokensIn, tokensOut, erro: bloqueio ? `bloqueada_${bloqueio}` : null, ferramentas: usadas };
+  }
+  return { texto: "", tokensIn, tokensOut, erro: "rodadas_esgotadas", ferramentas: usadas };
+}
+
+function horaCurta(iso: string): string {
+  const p = partesNoFuso(new Date(iso));
+  return `${String(p.dia).padStart(2, "0")}/${String(p.mes).padStart(2, "0")} ${String(p.hora).padStart(2, "0")}:${String(p.minuto).padStart(2, "0")}`;
+}
+
+// ---------------------------------------------------------------------------
+// Comandos do numero de teste
+// ---------------------------------------------------------------------------
+
+async function tratarComando(sb: Supa, tel: string, comando: string, profs: Profissional[], agora: Date, messageId: string, simular = false): Promise<Record<string, unknown>> {
+  const nome = await nomeDoCard(sb, tel);
+  let resposta: string[] = [];
+  if (comando === "reiniciar") {
+    await sb.from("ic_agt_consultas").delete().eq("telefone", tel);
+    await sb.from("ic_agt_mensagens").delete().eq("telefone", tel);
+    await semearHistorico(sb, tel, nome, profs, agora);
+    resposta = ["🧪 Teste reiniciado: conversa apagada e histórico inicial recriado (gastro há 50 dias, endócrino há 20 dias, falta na nutrição às 10h45 e psicologia desmarcada). Pode começar a conversa."];
+  } else if (comando === "agenda") {
+    const cs = ordenarPorInicio(await consultasDo(sb, tel));
+    resposta = [cs.length
+      ? "🧪 Suas consultas de teste:\n" + cs.map((c) => `• ${horaCurta(c.inicio)} ${c.especialidade} (${c.profissional_nome}) · ${c.status}${c.motivo_falta ? ` · falta: ${c.motivo_falta}` : ""}${c.nota_interna ? `\n   nota ao médico: ${c.nota_interna}` : ""}`).join("\n")
+      : "🧪 Nenhuma consulta de teste."];
+  } else if (comando === "faltei") {
+    const cs = await consultasDo(sb, tel);
+    const alvo = ordenarPorInicio(cs).find((c) => (STATUS_ATIVOS as readonly string[]).includes(c.status));
+    if (!alvo) {
+      resposta = ["🧪 Não há consulta marcada para simular a falta. Marque uma com a Jully primeiro."];
+    } else {
+      // A falta so faz sentido no passado: a consulta vai para ontem, no mesmo horario.
+      const dur = Date.parse(alvo.fim) - Date.parse(alvo.inicio);
+      const ini = new Date(Date.parse(alvo.inicio));
+      const ontem = new Date(agora.getTime() - 86400000);
+      ini.setUTCFullYear(ontem.getUTCFullYear(), ontem.getUTCMonth(), ontem.getUTCDate());
+      if (ini.getTime() > agora.getTime()) ini.setTime(ini.getTime() - 86400000);
+      alvo.inicio = ini.toISOString();
+      alvo.fim = new Date(ini.getTime() + dur).toISOString();
+      await sb.from("ic_agt_consultas").update({ status: "faltou", motivo_falta: null, inicio: alvo.inicio, fim: alvo.fim, atualizado_em: new Date().toISOString() }).eq("id", alvo.id);
+      await gravarMensagem(sb, tel, "sistema", `falta simulada: ${alvo.id}`, { comando, consulta: alvo.id }, messageId);
+      const baloes = textoPosFalta(nome, alvo);
+      const env = await enviarBaloes(sb, tel, baloes, null, 0, simular);
+      await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), { pos_falta: alvo.id, enviados: env });
+      return { agenda_teste: "comando", comando, enviados: env };
+    }
+  } else if (comando === "lembrete") {
+    const cs = await consultasDo(sb, tel);
+    const prox = ordenarPorInicio(cs).find((c) => (STATUS_ATIVOS as readonly string[]).includes(c.status) && Date.parse(c.inicio) > agora.getTime());
+    if (!prox) {
+      resposta = ["🧪 Não há consulta futura para lembrar. Marque uma com a Jully primeiro."];
+    } else {
+      const doDia = cs.filter((c) => (STATUS_ATIVOS as readonly string[]).includes(c.status) && diaLocal(new Date(c.inicio)) === diaLocal(new Date(prox.inicio)));
+      const faltamH = (Date.parse(prox.inicio) - agora.getTime()) / 3600000;
+      const chave: ChaveLembrete = faltamH <= 3 ? "3h" : faltamH <= 24 ? "24h" : "48h";
+      const baloes = textoLembrete(chave, nome, doDia);
+      await gravarMensagem(sb, tel, "sistema", `lembrete simulado ${chave}`, { comando, consultas: doDia.map((c) => c.id) }, messageId);
+      const env = await enviarBaloes(sb, tel, baloes, null, 0, simular);
+      await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), { lembrete: chave, consultas: doDia.map((c) => c.id), enviados: env, simulado: true });
+      return { agenda_teste: "comando", comando, enviados: env };
+    }
+  } else {
+    resposta = TEXTO_AJUDA_TESTE;
+  }
+  const env = await enviarBaloes(sb, tel, resposta, null, 0, simular);
+  await gravarMensagem(sb, tel, "sistema", resposta.join("\n\n"), { comando, enviados: env }, messageId);
+  return { agenda_teste: "comando", comando, enviados: env };
+}
+
+// ---------------------------------------------------------------------------
+// Entrada: mensagem do numero de teste
+// ---------------------------------------------------------------------------
+
+// Devolve null quando o numero nao esta no teste (o fluxo normal segue).
+// Nunca lanca erro: fora do teste qualquer falha devolve null (a Jully de
+// sempre atende); dentro do teste, a falha fica no log e nao cai na Jully de sempre.
+export async function tratarAgendaTeste(sb: Supa, telBruto: string, messageId: string, texto: string): Promise<Record<string, unknown> | null> {
+  let cfg: Record<string, string> | null = null;
+  try {
+    cfg = await lerConfig(sb);
+  } catch (e) {
+    console.error(LOG, "config falhou:", e instanceof Error ? e.message : e);
+    return null;
+  }
+  if (!cfg) return null;
+  const tel = canonicoTelefone(telBruto);
+  if (!agendaTesteLigadaPara(cfg, tel)) return null;
+  // O teste de check-in (SQL 64), se ligado para o mesmo numero, tem prioridade.
+  if (numerosTeste(cfg.checkin_numeros_teste).includes(tel)) return null;
+  try {
+    return await atenderNoTeste(sb, cfg, tel, messageId, texto);
+  } catch (e) {
+    console.error(LOG, "falhou:", e instanceof Error ? e.message : e);
+    return { agenda_teste: "erro" };
+  }
+}
+
+// simular = true: usado so pelo ic-agenda-simulador (telefones ficticios 5500000000NNN);
+// nao espera o agrupamento e nao envia nada pelo WhatsApp.
+export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string, messageId: string, texto: string, simular = false): Promise<Record<string, unknown> | null> {
+
+  const agora0 = new Date();
+  const profs = await lerProfissionais(sb);
+  if (!profs.length) {
+    console.error(LOG, "agenda ficticia vazia (SQL 66 aplicado?)");
+    return null;
+  }
+  // Idempotencia: a mesma mensagem (reenvio do provedor) nao responde duas vezes.
+  const { data: jaVeio } = await sb.from("ic_agt_mensagens").select("id").eq("message_id", messageId).limit(1);
+  if (jaVeio && (jaVeio as any[]).length) return { agenda_teste: "repetida" };
+
+  const comando = lerComandoTeste(texto);
+  if (comando) {
+    // Primeiro uso: cria o historico inicial antes do comando.
+    const { count } = await sb.from("ic_agt_consultas").select("id", { count: "exact", head: true }).eq("telefone", tel);
+    if (!count && comando !== "reiniciar") await semearHistorico(sb, tel, await nomeDoCard(sb, tel), profs, agora0);
+    return await tratarComando(sb, tel, comando, profs, agora0, messageId, simular);
+  }
+
+  // 1) Guarda a mensagem (toda a conversa fica no banco).
+  const entradaId = await gravarMensagem(sb, tel, "paciente", texto, null, messageId);
+  if (entradaId === null) return null;
+
+  // 2) Mensagens seguidas: espera e responde tudo junto (so a ultima rodada responde).
+  if (!simular) await esperar(MS_AGRUPAR_AGENDA);
+  const { data: depois } = await sb.from("ic_agt_mensagens").select("id").eq("telefone", tel).eq("de", "paciente").gt("id", entradaId).limit(1);
+  if (depois && (depois as any[]).length) return { agenda_teste: "agrupada" };
+
+  return await responderAgora(sb, cfg, tel, profs, messageId, texto, simular, null);
+}
+
+// Monta o contexto, chama a IA e envia. Com "novidade" (sem mensagem nova do
+// paciente), a Jully retoma a conversa por conta propria (ex.: o convenio que
+// nao deu para conferir agora foi conferido de novo).
+async function responderAgora(
+  sb: Supa, cfg: Record<string, string>, tel: string, profs: Profissional[], messageId: string | null, texto: string,
+  simular: boolean, novidade: string | null,
+): Promise<Record<string, unknown>> {
+  const agora = new Date();
+  const nome = await nomeDoCard(sb, tel);
+  const { count } = await sb.from("ic_agt_consultas").select("id", { count: "exact", head: true }).eq("telefone", tel);
+  if (!count) await semearHistorico(sb, tel, nome, profs, agora);
+  const historico = await consultasDo(sb, tel);
+
+  // 3) Conversa dos ultimos dias (paciente, Jully e o que as ferramentas fizeram).
+  const desde = new Date(agora.getTime() - DIAS_CONTEXTO_AGENDA * 86400000).toISOString();
+  const { data: msgs } = await sb.from("ic_agt_mensagens").select("id, de, texto, dados, criado_em")
+    .eq("telefone", tel).gte("criado_em", desde).order("id", { ascending: false }).limit(MAX_MENSAGENS_CONTEXTO);
+  const linhas = ((msgs as any[]) || []).reverse();
+  const pendentes: string[] = [];
+  const hist: string[] = [];
+  let ultimaBusca: string | null = null;
+  let convenioConferido: string | null = null;
+  const convenios: Estado["convenios"] = [];
+  for (const l of linhas) {
+    const em = horaCurta(l.criado_em);
+    if (l.de === "paciente") {
+      hist.push(`Paciente (${em}): ${l.texto}`);
+      pendentes.push(String(l.texto));
+    } else if (l.de === "jully") {
+      hist.push(`Jully (${em}): ${l.texto}`);
+      pendentes.length = 0;
+    } else if (l.de === "ferramenta") {
+      hist.push(`[registro ${em}] ${String(l.texto).split("\n")[0].slice(0, 200)}`);
+      if (l.dados?.ferramenta === "buscar_horarios") ultimaBusca = `(${em})\n${l.texto}`;
+      if (l.dados?.ferramenta === "conferir_convenio") {
+        convenioConferido = `${l.dados.operadora}: ${l.dados.resultado} (carteirinha final ${l.dados.carteirinha_final || "?"}, ${em})`;
+        convenios.push({ operadora: String(l.dados.operadora), status: String(l.dados.resultado), carteirinha_final: String(l.dados.carteirinha_final || "") });
+      }
+    }
+  }
+  const ultimas = novidade ? "" : (pendentes.length ? pendentes : [texto]).join("\n");
+  const cpfs = ultimas ? notaCpfs(ultimas) : null;
+  const conversa = `CONVERSA ATÉ AGORA (últimos ${DIAS_CONTEXTO_AGENDA} dias):\n${hist.join("\n") || "(primeira mensagem)"}\n\n` +
+    (novidade
+      ? `NOVIDADE (o paciente não mandou mensagem nova; você retoma a conversa por conta própria, sem novo cumprimento longo):\n${novidade}`
+      : `ÚLTIMA(S) MENSAGEM(NS) DO PACIENTE, AINDA SEM RESPOSTA:\n${ultimas}`) +
+    (cpfs ? `\n\nCONFERÊNCIA DO CPF: ${cpfs}` : "");
+
+  // 4) Prompt: a Jully de sempre, com o agendamento completo no lugar do antigo.
+  const p = partesNoFuso(agora);
+  const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+  const agoraLocal = `${DIAS[p.diaSemana]}, ${String(p.dia).padStart(2, "0")}/${String(p.mes).padStart(2, "0")}/${p.ano} ${String(p.hora).padStart(2, "0")}:${String(p.minuto).padStart(2, "0")}`;
+  const base = removerSecoes(montarSystemPrompt({
+    primeiroNome: nome, funil: null, etapa: null, exemplos: [], agoraLocal,
+    persona: { nome: cfg.persona_nome || null, ficha: cfg.persona_ficha || null }, preAgendamento: null,
+  }), SECOES_SUBSTITUIDAS);
+  const especialidades = [...new Set(profs.filter((x) => x.ativo).map((x) => x.especialidade))];
+  const sistema = montarPromptAgenda({
+    base, agora, primeiroNome: nome, contexto: contextoPaciente(historico, agora), especialidades, ultimaBusca, convenioConferido,
+  });
+
+  // 5) IA com ferramentas.
+  const estado: Estado = { sb, tel, agora, profs, historico, nome, convenios };
+  const inicio = Date.now();
+  const ia = await responderComIA(estado, cfg, sistema, conversa);
+  const latencia = Date.now() - inicio;
+  const baloes = ia.texto ? partesDaResposta(paraWhatsApp(ia.texto)) : [...TEXTO_SEGURO_AGENDA];
+
+  // 6) Envio como pessoa.
+  const enviados = await enviarBaloes(sb, tel, baloes, messageId, ultimas.length, simular);
+  await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), {
+    enviados, erro: ia.erro, ferramentas: ia.ferramentas, modelo: cfg.modelo || "claude-sonnet-5-5",
+    tokens_entrada: ia.tokensIn, tokens_saida: ia.tokensOut, latencia_ms: latencia,
+  });
+  if (ia.erro) console.error(LOG, "resposta com problema:", ia.erro);
+  return { agenda_teste: "respondida", enviados, erro: ia.erro };
+}
+
+// ---------------------------------------------------------------------------
+// Lembretes 48 h / 24 h / 3 h (chamado pelo varredor, 1x por minuto)
+// ---------------------------------------------------------------------------
+
+export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): Promise<number> {
+  const cfg = await lerConfig(sb);
+  if (!cfg) return 0;
+  const lista = numerosTeste(cfg.agenda_teste_numeros);
+  if (!lista.length) return 0;
+  try {
+    await conveniosPendentes(sb, cfg, lista, agora);
+  } catch (e) {
+    console.error(LOG, "convenios pendentes:", e instanceof Error ? e.message : e);
+  }
+  const { data, error } = await sb.from("ic_agt_consultas").select(COLUNAS_CONSULTA)
+    .in("telefone", lista).in("status", [...STATUS_ATIVOS])
+    .gt("inicio", agora.toISOString()).lt("inicio", new Date(agora.getTime() + 49 * 3600000).toISOString());
+  if (error) {
+    console.error(LOG, "lembretes: consultas ilegiveis:", error.message);
+    return 0;
+  }
+  const cs = ((data as any[]) || []).map(paraConsulta);
+  // Agrupa por telefone + dia (varias consultas no mesmo dia = um lembrete so).
+  const grupos = new Map<string, { chave: ChaveLembrete; consultas: Consulta[] }>();
+  for (const c of cs) {
+    const chave = lembreteDevido(c, agora);
+    if (!chave) continue;
+    const k = `${c.telefone}|${diaLocal(new Date(c.inicio))}|${chave}`;
+    if (!grupos.has(k)) grupos.set(k, { chave, consultas: [] });
+    grupos.get(k)!.consultas.push(c);
+  }
+  let enviados = 0;
+  for (const [k, g] of grupos) {
+    const tel = k.split("|")[0];
+    // Trava antes de enviar: marca o lembrete; se outra rodada ja marcou, pula.
+    const ids = g.consultas.map((c) => c.id);
+    const { data: marcadas, error: errM } = await sb.rpc("ic_agt_marcar_lembrete", { p_ids: ids, p_chave: g.chave });
+    if (errM) {
+      console.error(LOG, "lembrete nao marcado:", errM.message);
+      continue;
+    }
+    const doGrupo = g.consultas.filter((c) => ((marcadas as any[]) || []).map(String).includes(c.id));
+    if (!doGrupo.length) continue;
+    // Junta as outras consultas ativas do mesmo dia (o texto lista todas).
+    const nome = await nomeDoCard(sb, tel);
+    const baloes = textoLembrete(g.chave, nome, doGrupo);
+    const env = await enviarBaloes(sb, tel, baloes, null, 0);
+    await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), { lembrete: g.chave, consultas: doGrupo.map((c) => c.id), enviados: env });
+    if (env) enviados++;
+  }
+  return enviados;
+}
+
+// ---------------------------------------------------------------------------
+// Convenio que nao deu para conferir (portal fora): a Jully confere de novo
+// sozinha depois de MIN_REPESCAGEM e retoma a conversa com o resultado.
+// Chamado junto com os lembretes (1x por minuto).
+// ---------------------------------------------------------------------------
+
+const MIN_REPESCAGEM = 5;
+const MAX_HORAS_REPESCAGEM = 6;
+
+async function conveniosPendentes(sb: Supa, cfg: Record<string, string>, lista: string[], agora: Date): Promise<number> {
+  const ate = new Date(agora.getTime() - MIN_REPESCAGEM * 60000).toISOString();
+  const desde = new Date(agora.getTime() - MAX_HORAS_REPESCAGEM * 3600000).toISOString();
+  const { data, error } = await sb.from("ic_agt_mensagens").select("id, telefone, dados, criado_em")
+    .in("telefone", lista).eq("de", "ferramenta").eq("dados->>ferramenta", "conferir_convenio")
+    .gte("criado_em", desde).order("id");
+  if (error) {
+    console.error(LOG, "repescagem: leitura falhou:", error.message);
+    return 0;
+  }
+  // Ultima conferencia de cada telefone: so repesca se ela foi portal_indisponivel.
+  const ultima = new Map<string, any>();
+  for (const l of (data as any[]) || []) ultima.set(String(l.telefone), l);
+  const profs = await lerProfissionais(sb);
+  let feitas = 0;
+  for (const [tel, l] of ultima) {
+    if (l.dados?.resultado !== "portal_indisponivel" || String(l.criado_em) > ate) continue;
+    const r = conferirDeNovoTeste(String(l.dados?.operadora || ""));
+    // Grava antes de responder: a proxima rodada ja ve a conferencia nova e nao repete.
+    const id = await gravarMensagem(sb, tel, "ferramenta", `convênio ${r.operadora}: ${r.status} (nova conferência)`, {
+      ferramenta: "conferir_convenio", operadora: r.operadora, plano: l.dados?.plano ?? null,
+      carteirinha_final: l.dados?.carteirinha_final ?? "", resultado: r.status, repescagem_de: l.id,
+    });
+    if (id === null) continue;
+    await responderAgora(sb, cfg, tel, profs, null, "", false,
+      `Você conferiu de novo o convênio ${r.operadora} e agora deu: ${r.status}. ${r.orientacao} Avise a pessoa em uma frase e, se ela ainda quiser marcar, busque e ofereça os horários pelo convênio.`);
+    feitas++;
+  }
+  return feitas;
+}
