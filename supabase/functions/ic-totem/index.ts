@@ -20,8 +20,8 @@
 //
 // VARIÁVEIS DE AMBIENTE
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (o Supabase injeta)
-//   IC_TOTEM_SAL           segredo do sal do dia do CPF (>= 24 caracteres)
-//   IC_TOTEM_STATUS_TOKEN  token da página de status (>= 24 caracteres)
+// Segredos (sal do CPF do dia e token da página de status) ficam no Vault e são
+// lidos por public.ic_totem_config_funcao() (SQL 65b); nada para digitar no painel.
 // Convênios que exigem token: crm_ia_config.totem_convenios_token (lista separada por vírgula).
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -60,10 +60,15 @@ Deno.serve(async (req: Request) => {
   const sb = createClient(URL_SB, SR, { auth: { persistSession: false, autoRefreshToken: false } });
 
   try {
+    const { data: cfg, error: errCfg } = await sb.rpc("ic_totem_config_funcao");
+    if (errCfg) throw errCfg;
+    const segredoSal = String(cfg?.sal || "");
+    const tokenStatus = String(cfg?.status_token || "");
+
     // ---- Status (vigia) ----
     if (req.method === "GET") {
       const u = new URL(req.url);
-      const esperado = Deno.env.get("IC_TOTEM_STATUS_TOKEN") || "";
+      const esperado = tokenStatus;
       if (!esperado || esperado.length < 24 || !iguaisTempoConstante(u.searchParams.get("t") || "", esperado)) {
         return json({ ok: false, erro: "nao_autorizado" }, 401);
       }
@@ -89,9 +94,9 @@ Deno.serve(async (req: Request) => {
     const acao = String(body?.acao || "");
 
     if (acao === "agenda") {
-      const segredo = Deno.env.get("IC_TOTEM_SAL") || "";
+      const segredo = segredoSal;
       if (segredo.length < 24) {
-        console.error(LOG, "IC_TOTEM_SAL ausente");
+        console.error(LOG, "segredo ic_totem_sal ausente no cofre");
         return json({ ok: false, erro: "erro_interno" }, 500);
       }
       const { data, error } = await sb.rpc("ic_totem_agenda_dia", { p_senha: senha });
@@ -99,8 +104,8 @@ Deno.serve(async (req: Request) => {
         if (naoAutorizado(error)) return json({ ok: false, erro: "nao_autorizado" }, 401);
         throw error;
       }
-      const { data: cfg } = await sb.from("crm_ia_config").select("valor").eq("chave", "totem_convenios_token").maybeSingle();
-      const lista = String(cfg?.valor || "").split(",");
+      const { data: conv } = await sb.from("crm_ia_config").select("valor").eq("chave", "totem_convenios_token").maybeSingle();
+      const lista = String(conv?.valor || "").split(",");
       return json({ ok: true, ...(await agendaParaAparelho(data, segredo, lista)) });
     }
 
