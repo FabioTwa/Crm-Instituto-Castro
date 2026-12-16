@@ -198,6 +198,7 @@ input[type=text],input[type=number],select{font-size:16px;padding:10px 12px;bord
   <div class="tabs" id="ptabs"></div>
   <div class="list" id="plist"></div>
   <div class="card" style="margin-top:16px"><h2>Resolvidos sozinhos hoje</h2><p class="why">Não precisam de ninguém. Ficam aqui só para conferência.</p><div class="list" id="auto" style="margin-top:12px"></div></div>
+  <div class="card" style="margin-top:16px" id="guCard"></div>
 </section>
 
 <!-- PACIENTES -->
@@ -248,6 +249,7 @@ input[type=text],input[type=number],select{font-size:16px;padding:10px 12px;bord
 <!-- MÉDICOS -->
 <section class="v" id="v-medicos">
   <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Médicos e unidades</h1><p>Cadastro por unidade, recepção onde o paciente aguarda, turnos do mês e o que a Jully pode oferecer. Médico desligado não é oferecido e a Jully avisa que ele não está atendendo.</p></div></div>
+  <div class="row" style="margin-bottom:12px"><button class="btn p" id="novoMed">Cadastrar profissional</button><span class="demo">As mudanças ficam salvas neste navegador (prévia).</span></div>
   <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Profissional</th><th>Unidade</th><th>Recepção</th><th>Turnos do mês</th><th>Jully oferece</th><th>Situação</th><th></th></tr></thead><tbody id="mtb"></tbody></table></div>
   <p class="why" style="margin-top:10px">Turnos que mudam todo mês: lidos da agenda do Support Clinic na exportação da madrugada, ou bloqueados aqui (a validar com a Juliana).</p></div>
 </section>
@@ -356,20 +358,20 @@ let marca='todas';
 
 /* ---------- dados fictícios ---------- */
 const MED=[
-{id:1,n:'Dra. Marina Alves',e:'Gastroenterologia',u:'IC',r:'Térreo',t:'Seg a sex · manhã e tarde',j:true,s:'on',fa:22.4,fn:16.1,am:6,ap:9},
-{id:2,n:'Dr. Paulo Reis',e:'Cirurgia bariátrica',u:'IC',r:'Superior',t:'Ter e qui · tarde',j:true,s:'on',fa:14.2,fn:11.0,am:14,ap:7},
-{id:3,n:'Dr. Henrique Lima',e:'Endocrinologia',u:'IC',r:'Superior',t:'Seg a qui · manhã',j:true,s:'on',fa:24.9,fn:18.3,am:4,ap:11},
-{id:4,n:'Dra. Camila Nunes',e:'Ginecologia',u:'MF',r:'Térreo',t:'Ter, qui e sex · manhã e tarde',j:true,s:'on',fa:null,fn:19.5,am:8,ap:10},
-{id:5,n:'Renata Prado',e:'Psicologia',u:'IC',r:'Superior',t:'Ter e qui · manhã',j:true,s:'mes',fa:27.1,fn:21.0,am:2,ap:6},
-{id:6,n:'Bianca Souza',e:'Nutrição',u:'IC',r:'Superior',t:'Muda todo mês · em jan: ter e qua',j:true,s:'on',fa:23.3,fn:17.2,am:3,ap:8},
-{id:7,n:'Dr. Otávio Martins',e:'Neurologia',u:'IC',r:'Térreo',t:'Qua · manhã',j:false,s:'on',fa:19.8,fn:17.9,am:11,ap:5},
-{id:8,n:'Dr. Rafael Duarte',e:'Cirurgia geral',u:'IC',r:'Térreo',t:'Seg e sex · tarde',j:true,s:'off',fa:12.5,fn:null,am:9,ap:6}];
+{id:1,n:'Dra. Marina Alves',e:'Gastroenterologia',u:'IC',r:'Térreo',d:{1:'mt',2:'mt',3:'mt',4:'mt',5:'mt'},bl:[],ex:[],j:true,s:'on',fa:22.4,fn:16.1,am:6,ap:9},
+{id:2,n:'Dr. Paulo Reis',e:'Cirurgia bariátrica',u:'IC',r:'Superior',d:{2:'t',4:'t'},bl:[],ex:[],j:true,s:'on',fa:14.2,fn:11.0,am:14,ap:7},
+{id:3,n:'Dr. Henrique Lima',e:'Endocrinologia',u:'IC',r:'Superior',d:{1:'m',2:'m',3:'m',4:'m'},bl:[],ex:[],j:true,s:'on',fa:24.9,fn:18.3,am:4,ap:11},
+{id:4,n:'Dra. Camila Nunes',e:'Ginecologia',u:'MF',r:'Térreo',d:{2:'mt',4:'mt',5:'mt'},bl:[],ex:[],j:true,s:'on',fa:null,fn:19.5,am:8,ap:10},
+{id:5,n:'Renata Prado',e:'Psicologia',u:'IC',r:'Superior',d:{2:'m',4:'m'},bl:[],ex:[],j:true,s:'mes',fa:27.1,fn:21.0,am:2,ap:6},
+{id:6,n:'Bianca Souza',e:'Nutrição',u:'IC',r:'Superior',d:{2:'mt',3:'mt'},bl:[],ex:[],j:true,s:'on',fa:23.3,fn:17.2,am:3,ap:8},
+{id:7,n:'Dr. Otávio Martins',e:'Neurologia',u:'IC',r:'Térreo',d:{3:'m'},bl:[],ex:[],j:false,s:'on',fa:19.8,fn:17.9,am:11,ap:5},
+{id:8,n:'Dr. Rafael Duarte',e:'Cirurgia geral',u:'IC',r:'Térreo',d:{1:'t',5:'t'},bl:[],ex:[],j:true,s:'off',fa:12.5,fn:null,am:9,ap:6}];
 const UN={IC:'Instituto Castro',MF:'Mais Femi'};
 const PAC=['Ana P.','Bruno S.','Carla M.','Daniel R.','Elisa T.','Fábio N.','Gisele A.','Hugo L.','Inês C.','João V.','Kátia F.','Lucas B.','Márcia O.','Nelson G.','Olga D.','Pedro H.','Queila M.','Rita S.','Sérgio P.','Tânia R.','Úrsula K.','Vera L.','Wagner C.','Yasmin F.'];
 const PEND=[
-{id:'p1',t:'urg',u:'MF',p:'Tânia R.',f:'final 4821',o:'WhatsApp · Jully',r:'Relata sangramento e dor forte desde ontem. A Jully não orientou nada clínico, abriu pedido e mandou ao grupo de urgência.',min:18,dono:'Grupo de urgência',tl:['Pedido aberto 13h52','Grupo avisado 13h52','Jully cobrou resposta 14h05','Aguardando']},
+{id:'p1',t:'urg',u:'MF',rota:'outras',p:'Tânia R.',f:'final 4821',o:'WhatsApp · Jully',r:'Relata sangramento e dor forte desde ontem. A Jully não orientou nada clínico, abriu pedido e mandou ao grupo de urgência.',min:18,dono:'Grupo de urgência',tl:['Pedido aberto 13h52','Grupo avisado 13h52','Jully cobrou resposta (regra: depois de 10 min)','Aguardando']},
 {id:'p2',t:'rec',u:'IC',p:'Sérgio P.',f:'final 1077',o:'WhatsApp · Jully',r:'Esperou 50 min além do horário ontem com a Dra. Marina. Pede retorno do gestor.',min:42,dono:'Sem dono',tl:['Reclamação detectada 13h28','Alerta aos responsáveis 13h28']},
-{id:'p3',t:'cli',u:'IC',p:'Olga D.',f:'final 3390',o:'WhatsApp · Jully',r:'Pergunta se pode aumentar a dose da caneta por conta própria. Jully explicou que só o médico orienta e passou para a equipe.',min:25,dono:'Enfermagem',tl:['Dúvida clínica 13h45','Passado à enfermagem 13h46']},
+{id:'p3',t:'cli',u:'IC',rota:'clinica',p:'Olga D.',f:'final 3390',o:'WhatsApp · Jully',r:'Pergunta se pode aumentar a dose da caneta por conta própria. Jully explicou que só o médico orienta e passou para a equipe.',min:25,dono:'Enfermagem',tl:['Dúvida clínica 13h45','Passado à enfermagem 13h46']},
 {id:'p4',t:'hum',u:'IC',p:'Hugo L.',f:'final 6612',o:'WhatsApp · Jully',r:'Plano Porto fora da rede para cirurgia (conferido pelo robô). Jully ofereceu particular e o paciente pediu para falar com alguém.',min:12,dono:'Time de agendamento',tl:['Portal consultado 13h58','Não elegível','Pedido de humano 13h59']},
 {id:'p7',t:'hum',u:'IC',p:'Márcia O.',f:'final 5520',o:'WhatsApp · Jully',r:'Pediu para falar com uma pessoa sobre a cirurgia bariátrica do marido.',min:9,dono:'Sem dono',tl:['Pedido explícito 14h01']},
 {id:'p8',t:'ret',u:'IC',p:'Wagner C.',f:'final 9034',o:'Jully',r:'Quer retorno no 20º dia. A regra é a partir do 32º. Precisa de autorização do médico para encaixe.',min:31,dono:'Recepção',tl:['Pedido 13h39','Aguardando médico']}];
@@ -434,6 +436,59 @@ function rHoje(){
   $('#npend').textContent=PEND.filter(p=>okM(p.u)).length;
 }
 
+
+/* ---------- TURNOS, CADASTRO E URGÊNCIA (salvos no navegador) ---------- */
+const WD=['','Seg','Ter','Qua','Qui','Sex'];
+const wdOf=d=>(5+d-1)%7; // janeiro/2027: dia 1 = sexta (5)
+function aberto(m,d,sh){const w=wdOf(d);const reg=w>=1&&w<=5&&(m.d[w]||'').includes(sh);return (reg&&!(m.bl||[]).includes(d+sh))||(m.ex||[]).includes(d+sh)}
+function fmtT(m){const g={};for(let w=1;w<=5;w++){const v=m.d[w]||'';if(v)(g[v]=g[v]||[]).push(WD[w])}const nm={m:'manhã',t:'tarde',mt:'manhã e tarde'};return Object.entries(g).map(([v,ds])=>ds.join(', ')+' · '+nm[v]).join('<br>')||'Sem turnos fixos'}
+const LS='icPainelPrevia1';
+function salvar(){try{localStorage.setItem(LS,JSON.stringify({MED,GU}))}catch(e){}}
+var GU={membros:[{n:'Médico responsável do dia',f:'2201'},{n:'Coordenação de enfermagem',f:'4410'},{n:'Gestão da central',f:'7730'}],rota:{gastro:'Canal de urgência da gastro',outras:'Grupo de urgência',clinica:'Enfermagem'},cobrar:10};
+try{const x=JSON.parse(localStorage.getItem(LS)||'null');if(x&&x.MED){MED.length=0;x.MED.forEach(m=>MED.push(m))}if(x&&x.GU)GU=x.GU}catch(e){}
+const DESTS=['Grupo de urgência','Canal de urgência da gastro','Enfermagem'];
+function rGU(){
+  const sel=(id,v)=>`<select id="${id}" style="width:100%;margin-top:4px">${DESTS.map(d=>`<option ${d==v?'selected':''}>${d}</option>`).join('')}</select>`;
+  $('#guCard').innerHTML=`<div class="hd"><h2>Grupo de urgência</h2><div class="sp"></div>${tag('Quem recebe: decisão do IC','wa')}</div>
+  <p class="why">A Jully nunca marca urgência: abre um pedido e manda ao grupo. Trocar o responsável é só trocar quem está aqui.</p>
+  <div class="list" style="margin:12px 0">${GU.membros.map((m,i)=>`<div class="it"><span class="ic" style="background:var(--acc)"></span><div><b>${esc(m.n)}</b><div class="m">WhatsApp final ${esc(m.f)}</div></div><button class="btn s r" data-gr="${i}">Tirar do grupo</button></div>`).join('')||'<p class="demo">Ninguém no grupo. Pedidos de urgência ficam sem destino.</p>'}</div>
+  <form class="row" id="guAdd"><input type="text" id="guN" placeholder="Nome ou função" style="flex:2;min-width:160px"><input type="text" id="guF" placeholder="Final do WhatsApp" inputmode="numeric" maxlength="4" style="flex:1;min-width:120px"><button class="btn g">Adicionar</button></form>
+  <div class="grid g3" style="margin-top:14px">
+   <label>Urgência da gastro vai para${sel('rGastro',GU.rota.gastro)}</label>
+   <label>Demais urgências vão para${sel('rOutras',GU.rota.outras)}</label>
+   <label>Dúvida clínica vai para${sel('rClin',GU.rota.clinica)}</label>
+  </div>
+  <label style="display:block;margin-top:12px">A Jully cobra resposta depois de (minutos)<input type="number" id="guC" min="5" max="60" value="${GU.cobrar}" style="width:120px;margin-left:8px"></label>`;
+}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('#guCard').addEventListener('click',e=>{const b=e.target.closest('[data-gr]');if(!b)return;const i=+b.dataset.gr,m=GU.membros.splice(i,1)[0];salvar();rGU();toast(`${m.n} saiu do grupo de urgência`,()=>{GU.membros.splice(i,0,m);salvar();rGU()})});
+$('#guCard').addEventListener('submit',e=>{e.preventDefault();const n=$('#guN').value.trim(),f=$('#guF').value.replace(/\D/g,'');if(!n||f.length!=4){toast('Preencha o nome e os 4 últimos dígitos do WhatsApp');return}GU.membros.push({n,f});salvar();rGU();toast(`${n} entrou no grupo de urgência`)});
+$('#guCard').addEventListener('change',e=>{const t=e.target;if(!['rGastro','rOutras','rClin','guC'].includes(t.id))return;if(t.id=='rGastro')GU.rota.gastro=t.value;if(t.id=='rOutras')GU.rota.outras=t.value;if(t.id=='rClin')GU.rota.clinica=t.value;if(t.id=='guC')GU.cobrar=Math.min(60,Math.max(5,+t.value||10));salvar();renderAll();toast('Regra de urgência salva')});
+function formMed(m){
+  const nm=!m;m=m||{id:Math.max(...MED.map(x=>x.id))+1,n:'',e:'',u:'IC',r:'Térreo',d:{},bl:[],ex:[],j:true,s:'on',fa:null,fn:null,am:0,ap:0};
+  const ck=(w,sh)=>`<label class="chk2" style="min-height:36px;padding:4px 10px"><input type="checkbox" data-w="${w}" data-s="${sh}" ${(m.d[w]||'').includes(sh)?'checked':''}>${sh=='m'?'Manhã':'Tarde'}</label>`;
+  dlg(`<h2>${nm?'Cadastrar profissional':'Editar '+esc(m.n)}</h2>
+  <label>Nome<input type="text" id="fN" value="${esc(m.n)}" style="width:100%;margin-top:4px"></label>
+  <label>Especialidade<input type="text" id="fE" value="${esc(m.e)}" style="width:100%;margin-top:4px"></label>
+  <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label>Unidade<select id="fU" style="width:100%;margin-top:4px"><option value="IC" ${m.u=='IC'?'selected':''}>Instituto Castro</option><option value="MF" ${m.u=='MF'?'selected':''}>Mais Femi</option></select></label>
+  <label>Recepção onde o paciente aguarda<select id="fR" style="width:100%;margin-top:4px"><option ${m.r=='Térreo'?'selected':''}>Térreo</option><option ${m.r=='Superior'?'selected':''}>Superior</option></select></label></div>
+  <div><b style="color:var(--ink)">Dias e turnos fixos</b><div class="list" style="margin-top:8px">${[1,2,3,4,5].map(w=>`<div class="row"><span style="width:40px;font-weight:600">${WD[w]}</span>${ck(w,'m')}${ck(w,'t')}</div>`).join('')}</div></div>
+  <label class="chk2"><input type="checkbox" id="fJ" ${m.j?'checked':''}>A Jully pode oferecer este profissional</label>
+  <div class="row"><button class="btn p" id="fOk">Salvar</button><button class="btn" data-x>Cancelar</button></div>`);
+  $('#fOk').onclick=()=>{const n=$('#fN').value.trim(),e2=$('#fE').value.trim();if(!n||!e2){toast('Preencha nome e especialidade');return}
+    const d={};document.querySelectorAll('#dbox [data-w]').forEach(c=>{if(c.checked)d[c.dataset.w]=(d[c.dataset.w]||'')+c.dataset.s});
+    Object.assign(m,{n,e:e2,u:$('#fU').value,r:$('#fR').value,d,j:$('#fJ').checked});if(nm)MED.push(m);salvar();close();renderAll();toast(nm?`${n} cadastrado`:`${n} atualizado`)};
+}
+$('#novoMed').onclick=()=>formMed(null);
+function formTurnos(m){
+  const cell=(d,sh)=>{const w=wdOf(d),reg=(m.d[w]||'').includes(sh),b=(m.bl||[]).includes(d+sh),x=(m.ex||[]).includes(d+sh);
+    const st=reg?(b?['bad','Bloqueado']:['ok','Aberto']):(x?['ac','Extra']:['mu','Fechado']);
+    return `<button class="tag tg-${st[0]}" data-t="${d}${sh}" style="border:0;cursor:pointer;min-height:30px">${sh=='m'?'M':'T'} · ${st[1]}</button>`};
+  let h='';for(let d=1;d<=29;d++){const w=wdOf(d);if(w<1||w>5)continue;h+=`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><span style="width:72px;font-weight:600;color:var(--ink)">${WD[w]} ${String(d).padStart(2,'0')}/01</span>${cell(d,'m')}${cell(d,'t')}</div>`}
+  dlg(`<h2>Turnos de janeiro · ${esc(m.n)}</h2><p class="why">Toque para bloquear um turno fixo ou abrir um turno extra. Turno bloqueado não é oferecido pela Jully. Origem a validar com a Juliana: ler do Support Clinic ou ajustar aqui.</p><div style="max-height:52vh;overflow:auto" id="tGrid">${h}</div><div class="row"><button class="btn p" data-x>Concluir</button></div>`);
+  $('#tGrid').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;const k=b.dataset.t,d=parseInt(k),sh=k.slice(-1),reg=(m.d[wdOf(d)]||'').includes(sh);m.bl=m.bl||[];m.ex=m.ex||[];
+    const L=reg?m.bl:m.ex,i=L.indexOf(k);i<0?L.push(k):L.splice(i,1);salvar();formTurnos(m);rAg();rMed()};
+}
 /* ---------- PENDÊNCIAS ---------- */
 let ptab='todas';
 function rPend(){
@@ -441,7 +496,7 @@ function rPend(){
   const tabs=[['todas','Todas',L.length]].concat(Object.entries(PT).map(([k,v])=>[k,v[0],L.filter(p=>p.t==k).length]).filter(t=>t[2]));
   $('#ptabs').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" class="${ptab==t[0]?'on':''}">${t[1]} · ${t[2]}</button>`).join('');
   const show=L.filter(p=>ptab=='todas'||p.t==ptab).sort((a,b)=>(a.t=='urg'?-1:0)-(b.t=='urg'?-1:0)||b.min-a.min);
-  $('#plist').innerHTML=show.length?show.map(p=>{const c=PT[p.t][1];return `<div class="pd" style="border-left-color:${COL[c]}"><div class="top">${tag(PT[p.t][0],c)}<b style="color:var(--ink)">${p.p}</b><span class="demo">${p.f} · ${UN[p.u]}</span><span class="sp"></span><span class="tag ${p.min>30?'tg-bad':'tg-mu'}">aberto há ${p.min} min</span></div><p>${p.r}</p><div class="tl">${p.tl.map(s=>`<span>${s}</span>`).join('')}</div><div class="top"><span class="demo">Origem: ${p.o} · Responsável: <b style="color:var(--ink)">${p.dono}</b></span><span class="sp"></span><div class="ac"><button class="btn s g" data-a="conv" data-id="${p.id}">Ver conversa</button>${p.dono=='Sem dono'?`<button class="btn s" data-a="assumir" data-id="${p.id}">Assumir</button>`:''}<button class="btn s p" data-a="ok" data-id="${p.id}">Resolver</button></div></div></div>`}).join(''):'<div class="card">Nada pendente aqui.</div>';
+  $('#plist').innerHTML=show.length?show.map(p=>{const c=PT[p.t][1];return `<div class="pd" style="border-left-color:${COL[c]}"><div class="top">${tag(PT[p.t][0],c)}<b style="color:var(--ink)">${p.p}</b><span class="demo">${p.f} · ${UN[p.u]}</span><span class="sp"></span><span class="tag ${p.min>30?'tg-bad':'tg-mu'}">aberto há ${p.min} min</span></div><p>${p.r}</p><div class="tl">${p.tl.map(s=>`<span>${s.replace('10 min',GU.cobrar+' min')}</span>`).join('')}</div><div class="top"><span class="demo">Origem: ${p.o} · Responsável: <b style="color:var(--ink)">${p.rota?GU.rota[p.rota]:p.dono}</b></span><span class="sp"></span><div class="ac"><button class="btn s g" data-a="conv" data-id="${p.id}">Ver conversa</button>${p.dono=='Sem dono'?`<button class="btn s" data-a="assumir" data-id="${p.id}">Assumir</button>`:''}<button class="btn s p" data-a="ok" data-id="${p.id}">Resolver</button></div></div></div>`}).join(''):'<div class="card">Nada pendente aqui.</div>';
 }
 $('#ptabs').onclick=e=>{const b=e.target.closest('button');if(b){ptab=b.dataset.t;rPend()}};
 $('#plist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=PEND.findIndex(p=>p.id==b.dataset.id),p=PEND[i];
@@ -466,7 +521,7 @@ function rAg(){
     let c,t;const r=rnd(),manha=s<12,tarde=s>=13;
     if(s>=12&&s<13){c='al';t='almoço'}
     else if(m.s=='mes'){c='bl';t='desligada em janeiro'}
-    else if((m.id==2&&manha)||(m.id==3&&tarde)){c='bl';t='sem atendimento'}
+    else if(!aberto(m,11+dia,s<12?'m':'t')){c='bl';t=(m.bl||[]).includes((11+dia)+(s<12?'m':'t'))?'bloqueado no mês':'sem atendimento'}
     else{const p=PAC[Math.floor(rnd()*PAC.length)],org=rnd()<.45?'Jully':'time';
       if(r<.16){c='livre';t='livre'}
       else if(s<now){c=r<.30?'falta':'chk';t=c=='falta'?`${p} · faltou`:`${p} · chegou`}
@@ -492,9 +547,11 @@ $('#espc').onchange=rEsp;$('#espr').onclick=e=>{if(e.target.closest('button'))to
 /* ---------- MÉDICOS ---------- */
 const ST={on:['Atendendo','ok'],mes:['Desligada no mês','wa'],off:['Desligado','bad']};
 function rMed(){
-  $('#mtb').innerHTML=MED.filter(m=>okM(m.u)).map(m=>`<tr><td><b>${m.n}</b><br><span class="demo">${m.e}</span></td><td>${UN[m.u]}</td><td>${m.r}</td><td>${m.t}</td><td><button class="sw ${m.j&&m.s=='on'?'on':''}" data-a="j" data-id="${m.id}" aria-label="Jully oferece ${m.n}" ${m.s!='on'?'disabled':''}></button></td><td>${tag(m.s=='on'?'Atendendo':'Desligad'+(/^(Dra|Renata|Bianca)/.test(m.n)?'a':'o')+(m.s=='mes'?' no mês':''),ST[m.s][1])}</td><td><div class="row"><button class="btn s ${m.s=='on'?'r':'g'}" data-a="${m.s=='on'?'off':'on'}" data-id="${m.id}">${m.s=='on'?'Desligar':'Religar'}</button><button class="btn s" data-a="mass" data-id="${m.id}">Cancelar ou remarcar</button></div></td></tr>`).join('');
+  $('#mtb').innerHTML=MED.filter(m=>okM(m.u)).map(m=>`<tr><td><b>${m.n}</b><br><span class="demo">${m.e}</span></td><td>${UN[m.u]}</td><td>${m.r}</td><td>${fmtT(m)}${(m.bl||[]).length?`<br><span class="demo" style="color:var(--bad)">${m.bl.length} turno(s) bloqueado(s) em janeiro</span>`:''}${(m.ex||[]).length?`<br><span class="demo" style="color:var(--acc2)">${m.ex.length} turno(s) extra(s)</span>`:''}</td><td><button class="sw ${m.j&&m.s=='on'?'on':''}" data-a="j" data-id="${m.id}" aria-label="Jully oferece ${m.n}" ${m.s!='on'?'disabled':''}></button></td><td>${tag(m.s=='on'?'Atendendo':'Desligad'+(/^(Dra|Renata|Bianca)/.test(m.n)?'a':'o')+(m.s=='mes'?' no mês':''),ST[m.s][1])}</td><td><div class="row"><button class="btn s ${m.s=='on'?'r':'g'}" data-a="${m.s=='on'?'off':'on'}" data-id="${m.id}">${m.s=='on'?'Desligar':'Religar'}</button><button class="btn s" data-a="edit" data-id="${m.id}">Editar</button><button class="btn s" data-a="turnos" data-id="${m.id}">Turnos do mês</button><button class="btn s" data-a="mass" data-id="${m.id}">Cancelar ou remarcar</button></div></td></tr>`).join('');
 }
 $('#mtb').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=MED.find(x=>x.id==b.dataset.id);
+  if(b.dataset.a=='edit'){formMed(m);return}
+  if(b.dataset.a=='turnos'){formTurnos(m);return}
   if(b.dataset.a=='j'){m.j=!m.j;rMed();toast(m.j?`A Jully volta a oferecer ${m.n}`:`A Jully deixa de oferecer ${m.n}; agendamentos vão para o time`)}
   if(b.dataset.a=='on'){const o=m.s;m.s='on';renderAll();toast(`${m.n} religado`,()=>{m.s=o;renderAll()})}
   if(b.dataset.a=='off')dlg(`<h2>Desligar ${m.n}</h2><p>Médico desligado não é oferecido pela Jully. Se o paciente pedir por ele, ela avisa que não está atendendo e oferece outro profissional da mesma especialidade.</p><div class="list"><label class="chk2"><input type="radio" name="dt" value="mes" checked>Só em janeiro</label><label class="chk2"><input type="radio" name="dt" value="off">Por completo, até religar</label></div><p class="demo">Há 31 pacientes agendados com ele em janeiro. Depois de desligar, use “Cancelar ou remarcar”.</p><div class="row"><button class="btn r" id="dOk">Desligar</button><button class="btn" data-x>Voltar</button></div>`),$('#dOk').onclick=()=>{const o=m.s;m.s=document.querySelector('[name=dt]:checked').value;close();renderAll();toast(`${m.n} desligado`,()=>{m.s=o;renderAll()})};
@@ -643,7 +700,7 @@ function rFal2(){
   $('#eflem').innerHTML=[['Confirmou no lembrete',6.1],['Recebeu, sem resposta',18.7],['Não recebeu lembrete',24.5]].map(([l,v])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/25*100}%;background:var(--bad)"></i></div><b>${String(v).replace('.',',')}%</b></div>`).join('');
 }
 $('#reinc').onclick=e=>{const a=e.target.closest('[data-pac]');if(a){pac=a.dataset.pac;rPac()}};
-function renderAll(){rHoje();rPend();rAg();rMed();rJully();rFal();rRest();rPac();rPM();rFun();rFal2()}
+function renderAll(){salvar();rGU();rHoje();rPend();rAg();rMed();rJully();rFal();rRest();rPac();rPM();rFun();rFal2()}
 renderAll();rEsp();show();
 }
 </script>
