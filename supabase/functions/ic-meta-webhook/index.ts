@@ -149,6 +149,7 @@ import { paraWhatsApp } from "../_shared/ia-prompt.ts";
 import { enviarTextoCanal } from "../_shared/whatsapp-envio.ts";
 import { msLeitura } from "../_shared/zapi.ts";
 import { numerosTeste } from "../_shared/ia-teste.ts";
+import { lembretesAgendaTeste, tratarAgendaTeste } from "../_shared/agenda-teste-fluxo.ts";
 
 type Provedor = "meta" | "gupshup" | "zapi";
 
@@ -1170,6 +1171,15 @@ async function processarMensagem(
     if (r) return r;
   }
 
+  // AGENDAMENTO COMPLETO PELA JULLY (TESTE, 16/12/2026): so os numeros de
+  // crm_ia_config.agenda_teste_numeros. Agenda ficticia e convenio simulado;
+  // nada vai para card, Support Clinic, grupo ou avisos. Reacao nao e respondida.
+  if (!ehEco && !phoneEhLid && canonico && messageId && mensagemFinal && tipo !== "outro" && tipo !== "reacao") {
+    // Nunca lanca erro: fora do teste devolve null e o fluxo normal segue.
+    const r = await tratarAgendaTeste(supabase, canonico, messageId, mensagemFinal);
+    if (r) return r;
+  }
+
   let clienteExistente: any = null;
   if (phoneEhLid) {
     clienteExistente = await buscarCardPorChatLid(supabase, vendedor.vendedor_id, phoneRaw);
@@ -1670,6 +1680,20 @@ function dispararEncerramentoInativas(supabase: Supa): void {
   if (typeof espera === "function") espera.call((globalThis as any).EdgeRuntime, trabalho);
 }
 
+// Lembretes do teste da agenda (SQL 66). Segundo plano; erro e ignorado.
+function dispararLembretesAgendaTeste(supabase: Supa): void {
+  const trabalho = (async () => {
+    try {
+      const n = await lembretesAgendaTeste(supabase);
+      if (n) console.log("[ic-meta-webhook] lembretes do teste da agenda enviados:", n);
+    } catch (e) {
+      console.warn("[ic-meta-webhook] lembretes do teste da agenda falharam (ignorado):", e instanceof Error ? e.message : e);
+    }
+  })();
+  const espera = (globalThis as any).EdgeRuntime?.waitUntil;
+  if (typeof espera === "function") espera.call((globalThis as any).EdgeRuntime, trabalho);
+}
+
 // ===================================================================
 // ENTRADA
 // ===================================================================
@@ -1782,6 +1806,8 @@ Deno.serve(async (req: Request) => {
         dispararAvisoDiarioGrupo(createClient(URL_SB, SR, { auth: { persistSession: false } }));
         // Mensagem avulsa a fornecedor (crm_ia_config.envio_avulso), no maximo uma.
         dispararEnvioAvulso(createClient(URL_SB, SR, { auth: { persistSession: false } }));
+        // Lembretes 48 h / 24 h / 3 h do teste da agenda (SQL 66), 1x por minuto.
+        if (new Date().getUTCSeconds() < 30) dispararLembretesAgendaTeste(createClient(URL_SB, SR, { auth: { persistSession: false } }));
         return json(await varrerPendentes(URL_SB, SR));
       }
     }

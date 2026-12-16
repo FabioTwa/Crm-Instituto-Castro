@@ -282,8 +282,9 @@
         var max = Math.max.apply(null, itens.map(function (i) { return num(i.valor); }).concat([1]));
         return itens.map(function (i) {
             var pct = Math.round(num(i.valor) / max * 100);
-            return '<div class="pg-hbar" title="' + esc(i.rotulo + ': ' + fmtInt(i.valor)) + '"><span class="pg-hrot">' + esc(i.rotulo) + '</span>'
-                + '<span class="pg-htrilho"><span style="width:' + pct + '%"></span></span><b>' + fmtInt(i.valor) + '</b></div>';
+            var txt = i.texto != null ? i.texto : fmtInt(i.valor);
+            return '<div class="pg-hbar" title="' + esc(i.rotulo + ': ' + txt) + '"><span class="pg-hrot">' + esc(i.rotulo) + '</span>'
+                + '<span class="pg-htrilho"><span style="width:' + pct + '%"></span></span><b>' + esc(txt) + '</b></div>';
         }).join('');
     }
     function mini(rot, val) { return '<div><small>' + esc(rot) + '</small><strong>' + esc(val) + '</strong></div>'; }
@@ -399,6 +400,22 @@
                 + (ag.ultima_importacao ? ' (última leitura ' + dataHoraBR(ag.ultima_importacao) + ')' : '') + '.',
             '<div class="pg-mini" style="margin-bottom:10px">' + mini('Consultas na agenda', fmtInt(ag.total)) + mini('Vindas do CRM', fmtInt(ag.vieram_do_crm)) + mini('Consultas realizadas (CRM)', fmtInt(r.consultas_realizadas_periodo)) + '</div>'
             + barrasHorizontais(statusItens));
+
+        // Faltas por faixa de horário (SQL 66, pedido da reunião de 14/12/2026)
+        if (Array.isArray(d._faltas_faixa)) {
+            var ff = d._faltas_faixa.filter(function (x) { return num(x.consultas) > 0; });
+            var piores = ff.filter(function (x) { return num(x.faltas) > 0; })
+                .sort(function (a, b) { return num(b.pct_falta) - num(a.pct_falta); }).slice(0, 2);
+            h += bloco('Faltas por faixa de horário',
+                'Percentual de faltas em cada faixa, com as consultas já passadas da agenda do Support Clinic no período. Ajuda a decidir quantos pacientes marcar a mais em cada faixa (meta: 4 atendimentos por hora).',
+                !ff.length ? '<div class="pg-vazio">Sem consultas atendidas ou faltas no período.</div>'
+                : (piores.length ? '<div class="pg-mini" style="margin-bottom:10px">' + piores.map(function (x) {
+                    return mini('Mais faltas', x.faixa + ' · ' + pct(x.pct_falta, 1));
+                }).join('') + '</div>' : '')
+                + barrasHorizontais(ff.map(function (x) {
+                    return { rotulo: x.faixa + ' (' + fmtInt(x.faltas) + ' de ' + fmtInt(x.consultas) + ')', valor: num(x.pct_falta), texto: pct(x.pct_falta, 1) };
+                })));
+        }
 
         // Passagens para a equipe
         var hof = d.handoffs || [];
@@ -799,13 +816,17 @@
             var per = intervalo(_periodo);
             var res = await Promise.all([
                 supabaseClient.rpc('ic_painel_geral', { p_inicio: per.ini, p_fim: per.fim }),
-                supabaseClient.rpc('ic_painel_dono', { p_inicio: per.ini, p_fim: per.fim })
+                supabaseClient.rpc('ic_painel_dono', { p_inicio: per.ini, p_fim: per.fim }),
+                // Faltas por faixa de horário (SQL 66). Opcional: sem ela, o bloco não aparece.
+                supabaseClient.rpc('ic_faltas_por_faixa', { p_inicio: per.ini, p_fim: per.fim })
             ]);
             var r = res[0];
             if (r.error) throw r.error;
             if (!r.data) throw new Error('resposta vazia');
             // A parte nova (SQL 65) é opcional: se falhar, o painel antigo aparece inteiro.
             if (res[1].error) console.warn('[painel] relatório do dono indisponível:', res[1].error.message);
+            if (res[2].error) console.warn('[painel] faltas por faixa indisponíveis:', res[2].error.message);
+            r.data._faltas_faixa = res[2].error ? null : (res[2].data || []);
             _dados = { g: r.data, d: res[1].error ? null : res[1].data };
             alvo.innerHTML = render(_dados.g, _dados.d);
             desenharGraficos();
