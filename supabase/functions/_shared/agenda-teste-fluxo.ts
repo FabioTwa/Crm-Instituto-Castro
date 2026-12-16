@@ -29,7 +29,7 @@ const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const MAX_RODADAS_FERRAMENTA = 8;
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function lerConfig(sb: Supa): Promise<Record<string, string> | null> {
+export async function lerConfig(sb: Supa): Promise<Record<string, string> | null> {
   const { data, error } = await sb.from("crm_ia_config").select("chave, valor").in("chave", CHAVES_AGENDA_TESTE);
   if (error) {
     console.error(LOG, "config ilegivel:", error.message);
@@ -117,7 +117,9 @@ async function nomeDoCard(sb: Supa, tel: string): Promise<string | null> {
 // Envio como pessoa (le, digita, um balao por vez)
 // ---------------------------------------------------------------------------
 
-async function enviarBaloes(sb: Supa, tel: string, baloes: string[], messageIdLido: string | null, leitura: number): Promise<number> {
+async function enviarBaloes(sb: Supa, tel: string, baloes: string[], messageIdLido: string | null, leitura: number, simular = false): Promise<number> {
+  // Simulador (ic-agenda-simulador): nada sai pelo WhatsApp.
+  if (simular) return baloes.length;
   const canal = await canalDaCasa(sb, LOG);
   if (!canal) {
     console.error(LOG, "sem canal de envio");
@@ -359,7 +361,7 @@ function horaCurta(iso: string): string {
 // Comandos do numero de teste
 // ---------------------------------------------------------------------------
 
-async function tratarComando(sb: Supa, tel: string, comando: string, profs: Profissional[], agora: Date, messageId: string): Promise<Record<string, unknown>> {
+async function tratarComando(sb: Supa, tel: string, comando: string, profs: Profissional[], agora: Date, messageId: string, simular = false): Promise<Record<string, unknown>> {
   const nome = await nomeDoCard(sb, tel);
   let resposta: string[] = [];
   if (comando === "reiniciar") {
@@ -381,7 +383,7 @@ async function tratarComando(sb: Supa, tel: string, comando: string, profs: Prof
       await sb.from("ic_agt_consultas").update({ status: "faltou", motivo_falta: null, atualizado_em: new Date().toISOString() }).eq("id", alvo.id);
       await gravarMensagem(sb, tel, "sistema", `falta simulada: ${alvo.id}`, { comando, consulta: alvo.id }, messageId);
       const baloes = textoPosFalta(nome, alvo);
-      const env = await enviarBaloes(sb, tel, baloes, null, 0);
+      const env = await enviarBaloes(sb, tel, baloes, null, 0, simular);
       await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), { pos_falta: alvo.id, enviados: env });
       return { agenda_teste: "comando", comando, enviados: env };
     }
@@ -396,14 +398,14 @@ async function tratarComando(sb: Supa, tel: string, comando: string, profs: Prof
       const chave: ChaveLembrete = faltamH <= 3 ? "3h" : faltamH <= 24 ? "24h" : "48h";
       const baloes = textoLembrete(chave, nome, doDia);
       await gravarMensagem(sb, tel, "sistema", `lembrete simulado ${chave}`, { comando, consultas: doDia.map((c) => c.id) }, messageId);
-      const env = await enviarBaloes(sb, tel, baloes, null, 0);
+      const env = await enviarBaloes(sb, tel, baloes, null, 0, simular);
       await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), { lembrete: chave, consultas: doDia.map((c) => c.id), enviados: env, simulado: true });
       return { agenda_teste: "comando", comando, enviados: env };
     }
   } else {
     resposta = TEXTO_AJUDA_TESTE;
   }
-  const env = await enviarBaloes(sb, tel, resposta, null, 0);
+  const env = await enviarBaloes(sb, tel, resposta, null, 0, simular);
   await gravarMensagem(sb, tel, "sistema", resposta.join("\n\n"), { comando, enviados: env }, messageId);
   return { agenda_teste: "comando", comando, enviados: env };
 }
@@ -436,7 +438,9 @@ export async function tratarAgendaTeste(sb: Supa, telBruto: string, messageId: s
   }
 }
 
-async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string, messageId: string, texto: string): Promise<Record<string, unknown> | null> {
+// simular = true: usado so pelo ic-agenda-simulador (telefones ficticios 5500000000NNN);
+// nao espera o agrupamento e nao envia nada pelo WhatsApp.
+export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string, messageId: string, texto: string, simular = false): Promise<Record<string, unknown> | null> {
 
   const agora0 = new Date();
   const profs = await lerProfissionais(sb);
@@ -453,7 +457,7 @@ async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string
     // Primeiro uso: cria o historico inicial antes do comando.
     const { count } = await sb.from("ic_agt_consultas").select("id", { count: "exact", head: true }).eq("telefone", tel);
     if (!count && comando !== "reiniciar") await semearHistorico(sb, tel, await nomeDoCard(sb, tel), profs, agora0);
-    return await tratarComando(sb, tel, comando, profs, agora0, messageId);
+    return await tratarComando(sb, tel, comando, profs, agora0, messageId, simular);
   }
 
   // 1) Guarda a mensagem (toda a conversa fica no banco).
@@ -461,7 +465,7 @@ async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string
   if (entradaId === null) return null;
 
   // 2) Mensagens seguidas: espera e responde tudo junto (so a ultima rodada responde).
-  await esperar(MS_AGRUPAR_AGENDA);
+  if (!simular) await esperar(MS_AGRUPAR_AGENDA);
   const { data: depois } = await sb.from("ic_agt_mensagens").select("id").eq("telefone", tel).eq("de", "paciente").gt("id", entradaId).limit(1);
   if (depois && (depois as any[]).length) return { agenda_teste: "agrupada" };
 
@@ -522,7 +526,7 @@ async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string
   const baloes = ia.texto ? partesDaResposta(paraWhatsApp(ia.texto)) : [...TEXTO_SEGURO_AGENDA];
 
   // 6) Envio como pessoa.
-  const enviados = await enviarBaloes(sb, tel, baloes, messageId, ultimas.length);
+  const enviados = await enviarBaloes(sb, tel, baloes, messageId, ultimas.length, simular);
   await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), {
     enviados, erro: ia.erro, ferramentas: ia.ferramentas, modelo: cfg.modelo || "claude-sonnet-5-5",
     tokens_entrada: ia.tokensIn, tokens_saida: ia.tokensOut, latencia_ms: latencia,
