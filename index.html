@@ -150,6 +150,40 @@ input[type=text],input[type=number],select{font-size:16px;padding:10px 12px;bord
 @media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.it{grid-template-columns:auto minmax(0,1fr)}.it>:last-child{grid-column:2}.flow .r{grid-template-columns:minmax(0,1fr) 44px}.flow .r .bar{grid-column:1/-1;grid-row:2}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mu);font-size:12px}.stack td:empty{display:none}}
 @media print{nav,.toast,.dlg,#gform,.seg,#dprev,#dnext{display:none!important}header{position:static}.v{display:block!important;break-before:page}#v-hoje{break-before:auto}.ag{min-width:0;font-size:9px}.ag .h{font-size:9.5px}.ag .h small{font-size:8.5px}.sl{font-size:8.5px;padding:3px 4px;min-height:20px}.hm{min-width:0;font-size:8.5px;grid-template-columns:30px repeat(11,minmax(0,1fr))}.hm div{padding:5px 0}.chat{max-height:none}.it,.pd,.kpi,.stack tr,.fe,.sl{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Relatório do Dono */
+.dn-nota{background:var(--was);color:var(--wa);border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:6px}
+.dn-ex{display:inline-block;font:700 10.5px Manrope,sans-serif;letter-spacing:.06em;text-transform:uppercase;background:#FFF1C2;color:#7A5B00;border-radius:6px;padding:1px 7px;vertical-align:1px}
+.dn-h{display:flex;align-items:center;gap:10px;font-size:17px;margin:26px 0 12px}
+.dn-i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font:700 12px Inter,sans-serif}
+.dn-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.dn-card{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:16px 18px}
+.dn-l{font:600 13px Manrope,sans-serif;color:var(--mu);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dn-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:6px}
+.dn-v{font:600 32px/1.1 Inter,sans-serif;color:var(--acc2);white-space:nowrap}
+.dn-v small{font-size:15px;color:var(--mu);font-weight:500;margin-left:4px}
+.dn-sp{width:96px;height:38px;flex:none}
+.dn-f{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mu);margin-top:10px}
+.dn-hero{grid-column:span 2;background:linear-gradient(135deg,#0E0E25 0%,#16305A 60%,#0A6F82 100%);border:0}
+.dn-hero .dn-l{color:#B9D9E2}.dn-hero .dn-v{color:#fff;font-size:44px}.dn-hero .dn-f{color:#C9E3EA}
+.dn-hero .dn-ex{background:rgba(254,196,45,.2);color:#FEC42D}
+.dn-agora{background:rgba(255,255,255,.14);color:#fff}
+.dn-why{margin-top:12px;font-size:14px;color:#DDEFF3;max-width:520px}
+.dn-hot{background:var(--bads);border-color:#C02B0A40;border-radius:20px 0}.dn-hot .dn-v,.dn-hot .dn-l{color:var(--bad)}
+.dn-mt{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px}
+.dn-mt b{font:600 22px Inter,sans-serif;color:var(--acc2)}.dn-mt small{font-size:13px;color:var(--mu)}
+.dn-big{font:600 26px Inter,sans-serif;color:var(--acc2);margin:2px 0 6px}
+.dn-leg{display:flex;gap:16px;font-size:13px;color:var(--mu);margin-bottom:4px}
+.dn-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.dn-ax{fill:#8A8EA3;font:11px Inter,sans-serif}
+.dn-conv{display:flex;gap:12px;align-items:center;background:var(--accs);border-radius:10px;padding:12px 14px;margin-top:16px;font-size:14px;color:var(--ink)}
+.dn-conv b{font:600 22px Inter,sans-serif;color:var(--acc);flex:none}
+.dn-bv{position:absolute;right:8px;top:50%;transform:translateY(-50%);font:600 12px Inter,sans-serif;font-style:normal;color:var(--ink)}
+.dn-dica{position:absolute;z-index:40;pointer-events:none;opacity:0;transition:opacity .12s;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0E0E2520;padding:8px 10px;font-size:12.5px;min-width:150px;color:var(--ink)}
+.dn-dica b{display:block;margin-bottom:4px}.dn-dica div{display:flex;align-items:center;gap:6px;color:var(--mu)}.dn-dica div span{margin-left:auto;color:var(--ink);font-weight:600;padding-left:12px}.dn-dica i{width:8px;height:8px;border-radius:2px;display:inline-block}
+@media(max-width:1100px){.dn-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.dn-g4{grid-template-columns:minmax(0,1fr)}.dn-hero{grid-column:auto}.dn-hero .dn-v{font-size:36px}.dn-v{font-size:28px}}
+@media print{#v-dono .dn-hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -189,6 +223,66 @@ input[type=text],input[type=number],select{font-size:16px;padding:10px 12px;bord
   <div class="grid g2" style="margin-top:16px">
     <div class="card"><h2>Acontecendo agora</h2><div class="feed" id="feed"></div></div>
     <div class="card"><div class="hd"><h2>Sistemas</h2><div class="sp"></div><a class="btn s g" href="#sistema">Detalhes</a></div><div class="list" id="sis-mini"></div></div>
+  </div>
+</section>
+
+<!-- RELATÓRIO DO DONO -->
+<section class="v" id="v-dono">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Relatório do Dono</h1><p>O resultado do atendimento pelo WhatsApp em dinheiro, tempo e organização. É o mesmo relatório que já está no ar no Painel Geral do CRM.</p></div><div class="sp"></div><span class="tag tg-ac">Números reais do IC · 17/11 a 16/12</span></div>
+  <div id="dn-mf" class="card" style="display:none;margin-bottom:16px"><h2>Mais Femi ainda sem dados</h2><p class="why">A Mais Femi começa a agendar em 04/01/2027. Os números aparecem aqui a partir daí.</p></div>
+  <div id="dn-corpo">
+  <div class="dn-nota">Os valores marcados como <span class="dn-ex">exemplo</span> usam R$ 500 por consulta, 10 minutos por conversa e metas de exemplo. A clínica troca pelos números dela em Ajustes.</div>
+
+  <h2 class="dn-h"><span class="dn-i" style="background:var(--acc)">R$</span>Dinheiro</h2>
+  <div class="dn-g4">
+    <div class="dn-card dn-hero">
+      <div class="dn-l">Dinheiro na mesa <span class="dn-ex">exemplo</span></div>
+      <div class="dn-row"><b class="dn-v" id="dn-mesa"></b><div class="dn-sp" id="dn-sp1"></div></div>
+      <div class="dn-f"><span class="tag dn-agora">agora</span>pacientes em conversa que ainda podem virar consulta</div>
+      <p class="dn-why" id="dn-why"></p>
+    </div>
+    <div class="dn-card">
+      <div class="dn-l">Consultas confirmadas</div>
+      <div class="dn-row"><b class="dn-v" id="dn-conf"></b><div class="dn-sp" id="dn-sp2"></div></div>
+      <div class="dn-f"><span id="dn-confrs"></span><span class="dn-ex">exemplo</span></div>
+    </div>
+    <div class="dn-card">
+      <div class="dn-l">Atendidos fora do horário</div>
+      <div class="dn-row"><b class="dn-v" id="dn-fora"></b><div class="dn-sp" id="dn-sp3"></div></div>
+      <div class="dn-f"><span class="tag tg-ok" id="dn-forapct"></span>noite e fim de semana</div>
+    </div>
+  </div>
+
+  <h2 class="dn-h"><span class="dn-i" style="background:var(--acc2)">◎</span>Metas do período</h2>
+  <div class="dn-g4" id="dn-metas"></div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card">
+      <div class="hd"><h2>Pacientes que chegaram</h2><div class="sp"></div><span class="demo">Toque ou passe o mouse para ver cada dia</span></div>
+      <div class="dn-big" id="dn-leads"></div>
+      <div class="dn-leg"><span><i style="background:var(--acc)"></i>Total</span><span><i style="background:#E3A800"></i>Fora do horário</span></div>
+      <div id="dn-area"></div>
+    </div>
+    <div class="card">
+      <div class="hd"><h2>Do primeiro contato à consulta</h2></div>
+      <div class="flow" id="dn-funil"></div>
+      <div class="dn-conv"><b id="dn-convp"></b><span>dos pacientes que chegaram já estão com consulta confirmada</span></div>
+    </div>
+  </div>
+
+  <h2 class="dn-h"><span class="dn-i" style="background:#7A64C8">⏱</span>Tempo</h2>
+  <div class="grid g3">
+    <div class="dn-card"><div class="dn-l">Tempo até a primeira resposta</div><div class="dn-row"><b class="dn-v" id="dn-resp"></b></div><div class="dn-f">na maioria das clínicas, leva horas</div></div>
+    <div class="dn-card"><div class="dn-l">Horas de equipe economizadas <span class="dn-ex">exemplo</span></div><div class="dn-row"><b class="dn-v" id="dn-horas"></b><div class="dn-sp" id="dn-sp4"></div></div><div class="dn-f" id="dn-msgs"></div></div>
+    <div class="card"><div class="hd"><h2>Pedidos de consulta por semana</h2></div><div class="bars" id="dn-sem"></div></div>
+  </div>
+
+  <h2 class="dn-h"><span class="dn-i" style="background:var(--bad)">!</span>Organização e controle</h2>
+  <div class="grid g3">
+    <div class="dn-card dn-hot"><div class="dn-l">Esperando retorno da clínica</div><div class="dn-row"><b class="dn-v" id="dn-esp"></b></div><div class="dn-f"><span class="tag tg-bad" id="dn-espt"></span>pediram horário e ainda não foram chamados</div></div>
+    <div class="dn-card"><div class="dn-l">Faltas na agenda</div><div class="dn-row"><b class="dn-v" id="dn-falta"></b></div><div class="bar" style="height:10px;margin:10px 0 8px"><i id="dn-faltab" style="background:var(--bad)"></i></div><div class="dn-f" id="dn-faltars"></div></div>
+    <div class="card"><h2>Alertas que pedem a sua atenção</h2><div class="list" id="dn-alertas" style="margin-top:12px"></div></div>
+  </div>
   </div>
 </section>
 
@@ -352,8 +446,9 @@ input[type=text],input[type=number],select{font-size:16px;padding:10px 12px;bord
 {
 const $=s=>document.querySelector(s);
 const ic={
+dono:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
 hoje:'<path d="M3 12h4l3 8 4-16 3 8h4"/>',pendencias:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',agenda:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',medicos:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',jully:'<path d="M4 5h16v11H9l-5 4z"/>',faltas:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',recepcao:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',pos:'<path d="M6 2h9l4 4v16H6z"/><path d="M9 12h7M9 16h5"/>',telefone:'<path d="M5 3h4l2 5-3 2a11 11 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2"/>',sistema:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',guardiao:'<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>',pacientes:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.5 5.5"/>',pormedico:'<path d="M4 20V8M9 20V4M14 20v-9M19 20v-5"/>',funil:'<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',sobre:'<circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v6"/>'};
-const VIEWS=[['hoje','Visão geral'],['pendencias','Pendências e risco'],['pacientes','Pacientes'],['agenda','Agenda dos médicos'],['pormedico','Indicadores por médico'],['faltas','Faltas'],['funil','Origem e convênios'],['jully','Agendamentos da Jully'],['recepcao','Recepção e totens'],['medicos','Médicos e unidades'],['sistema','Robôs e conexões'],['guardiao','Guardião'],['pos','Pós-consulta'],['telefone','Telefone'],['sobre','De onde veio cada tela']];
+const VIEWS=[['hoje','Visão geral'],['dono','Relatório do Dono'],['pendencias','Pendências e risco'],['pacientes','Pacientes'],['agenda','Agenda dos médicos'],['pormedico','Indicadores por médico'],['faltas','Faltas'],['funil','Origem e convênios'],['jully','Agendamentos da Jully'],['recepcao','Recepção e totens'],['medicos','Médicos e unidades'],['sistema','Robôs e conexões'],['guardiao','Guardião'],['pos','Pós-consulta'],['telefone','Telefone'],['sobre','De onde veio cada tela']];
 let marca='todas';
 
 /* ---------- dados fictícios ---------- */
@@ -616,7 +711,7 @@ $('#gq').onclick=e=>{const b=e.target.closest('button');if(b)say(...G[b.dataset.
 $('#gform').onsubmit=e=>{e.preventDefault();const q=$('#gin').value.trim();if(!q)return;say(q,'Nesta prévia o Guardião só tem as respostas prontas acima. Na versão real, ele consulta os dados do painel e responde com números e a origem de cada um.');$('#gin').value=''};
 
 /* ---------- SOBRE ---------- */
-const MAP=[['Números do dia, da semana e do mês; taxa de falta','hoje','Visão geral'],['Ficha do paciente: consultas, faltas e motivo, convênio, lembretes, Jully, documentos','pacientes','Pacientes'],['Visão por médico: agendados, atendidos, falta, espera, atraso, ocupação','pormedico','Indicadores por médico'],['Faltas por faixa e dia, motivos, quem mais falta, efeito dos lembretes, ganho estimado','faltas','Faltas'],['Funil por origem, novos x retorno, convênios, retornos vencidos','funil','Origem e convênios'],['Pendências que precisam de pessoa','pendencias','Pendências e risco'],['Agenda multi-médico e mesmo dia com vários especialistas','agenda','Agenda dos médicos'],['Agendamentos e lembretes da Jully','jully','Agendamentos da Jully'],['Totens, tablets, token e exceções da recepção','recepcao','Recepção e totens'],['Médicos por unidade, desligar, remarcação em massa','medicos','Médicos e unidades'],['Saúde dos sistemas','sistema','Robôs e conexões'],['Perguntas em linguagem natural','guardiao','Guardião'],['Pós-consulta e telefone (fase 2)','pos','Pós-consulta']];
+const MAP=[['Dinheiro na mesa, consultas geradas, metas, tempo economizado e alertas para o dono (já no ar no Painel Geral do CRM)','dono','Relatório do Dono'],['Números do dia, da semana e do mês; taxa de falta','hoje','Visão geral'],['Ficha do paciente: consultas, faltas e motivo, convênio, lembretes, Jully, documentos','pacientes','Pacientes'],['Visão por médico: agendados, atendidos, falta, espera, atraso, ocupação','pormedico','Indicadores por médico'],['Faltas por faixa e dia, motivos, quem mais falta, efeito dos lembretes, ganho estimado','faltas','Faltas'],['Funil por origem, novos x retorno, convênios, retornos vencidos','funil','Origem e convênios'],['Pendências que precisam de pessoa','pendencias','Pendências e risco'],['Agenda multi-médico e mesmo dia com vários especialistas','agenda','Agenda dos médicos'],['Agendamentos e lembretes da Jully','jully','Agendamentos da Jully'],['Totens, tablets, token e exceções da recepção','recepcao','Recepção e totens'],['Médicos por unidade, desligar, remarcação em massa','medicos','Médicos e unidades'],['Saúde dos sistemas','sistema','Robôs e conexões'],['Perguntas em linguagem natural','guardiao','Guardião'],['Pós-consulta e telefone (fase 2)','pos','Pós-consulta']];
 $('#mapa').innerHTML=MAP.map(m=>`<div class="r"><span>${m[0]}</span><a href="#${m[1]}">${m[2]} ›</a></div>`).join('');
 const AB=[['Quem recebe o grupo de urgência','Muda o responsável padrão nas urgências.'],['Lembrete de 2h ou 3h','A reunião de 02/12 falou em 2h; o documento de 14/12 diz 3h. A prévia usa 3h.'],['Turnos mensais: ler do Support Clinic ou bloquear no painel','Validar com a Juliana.'],['Número da Endocrinologia','Se for separado, entra como mais uma marca no filtro do topo.'],['Atendimento por voz com IA','Se entrar agora, ganha indicadores na tela Telefone.'],['Valor médio da consulta','O IC informa; alimenta o ganho estimado em Faltas.'],['Volume real: 2.200 ou 2.800 por mês','Conferir no relatório do Support Clinic.']];
 $('#abertas').innerHTML=AB.map(a=>`<div class="it"><span class="ic" style="background:var(--wa)"></span><div><b>${a[0]}</b><div class="m">${a[1]}</div></div><span></span></div>`).join('');
@@ -700,7 +795,63 @@ function rFal2(){
   $('#eflem').innerHTML=[['Confirmou no lembrete',6.1],['Recebeu, sem resposta',18.7],['Não recebeu lembrete',24.5]].map(([l,v])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/25*100}%;background:var(--bad)"></i></div><b>${String(v).replace('.',',')}%</b></div>`).join('');
 }
 $('#reinc').onclick=e=>{const a=e.target.closest('[data-pac]');if(a){pac=a.dataset.pac;rPac()}};
-function renderAll(){salvar();rGU();rHoje();rPend();rAg();rMed();rJully();rFal();rRest();rPac();rPM();rFun();rFal2()}
+
+/* ---------- RELATÓRIO DO DONO (números reais do IC, 17/11 a 16/12) ---------- */
+const DONO={valor:500,min:10,metaCons:20,metaConv:20,leads:74,resp:73,fora:33,conf:11,ped:13,abertos:63,msgs:1196,conv:74,respSeg:44,esp:4,espDias:22,agenda:8,faltas:4,canc:2,recl:2,urg:1,abertasEq:5,
+serie:[['17/11',1,0,0,15],['18/11',3,0,3,99],['19/11',5,1,1,56],['20/11',6,0,2,98],['21/11',2,2,0,8],['22/11',2,2,0,7],['23/11',5,0,2,103],['24/11',7,2,3,114],['25/11',5,1,0,100],['26/11',3,0,0,32],['27/11',0,0,0,61],['28/11',0,0,0,0],['29/11',6,6,1,82],['30/11',1,0,0,122],['01/12',1,0,0,6],['02/12',1,0,0,17],['03/12',2,1,0,14],['04/12',4,4,0,28],['05/12',2,2,1,26],['06/12',2,2,0,23],['07/12',7,4,0,85],['08/12',3,2,0,23],['09/12',1,0,0,15],['10/12',3,2,0,25],['11/12',2,2,0,31],['12/12',0,0,0,0],['13/12',0,0,0,2],['14/12',0,0,0,2],['15/12',0,0,0,0],['16/12',0,0,0,2]]};
+const brl=v=>'R$ '+Math.round(v).toLocaleString('pt-BR');
+const pctf=(v,c)=>v.toLocaleString('pt-BR',{maximumFractionDigits:c||0})+'%';
+const dnCol=i=>DONO.serie.map(r=>r[i]);
+const dnSem=i=>{const o=[];for(let k=0;k<DONO.serie.length;k+=7){const b=DONO.serie.slice(k,k+7);o.push([b[0][0]+(b.length>1?' a '+b[b.length-1][0]:''),b.reduce((a,r)=>a+r[i],0)])}return o};
+const SVG='http://www.w3.org/2000/svg';
+function sv(t,a,p){const e=document.createElementNS(SVG,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function curva(p){if(p.length<2)return'';let d='M'+p[0][0]+','+p[0][1];for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c,t=.18,lo=Math.min(b[1],c[1]),hi=Math.max(b[1],c[1]);const y1=Math.max(lo,Math.min(hi,b[1]+(c[1]-a[1])*t)),y2=Math.max(lo,Math.min(hi,c[1]-(e[1]-b[1])*t));d+=` C${b[0]+(c[0]-a[0])*t},${y1} ${c[0]-(e[0]-b[0])*t},${y2} ${c[0]},${c[1]}`}return d}
+let dnG=0;
+function grad(defs,c,o){const id='dng'+(++dnG),g=sv('linearGradient',{id,x1:0,y1:0,x2:0,y2:1},defs);sv('stop',{offset:'0%','stop-color':c,'stop-opacity':o},g);sv('stop',{offset:'100%','stop-color':c,'stop-opacity':0},g);return`url(#${id})`}
+function spark(el,v,c){const w=120,h=36,m=Math.max(...v,1),s=sv('svg',{viewBox:`0 0 ${w} ${h}`,preserveAspectRatio:'none',width:'100%',height:'100%','aria-hidden':'true'});const p=v.map((x,i)=>[i/(v.length-1)*w,h-3-x/m*(h-6)]),l=curva(p);sv('path',{d:l+` L${w},${h} L0,${h} Z`,fill:grad(sv('defs',{},s),c,.25)},s);sv('path',{d:l,fill:'none',stroke:c,'stroke-width':1.6,'vector-effect':'non-scaling-stroke'},s);el.innerHTML='';el.appendChild(s)}
+function dnDica(){let t=$('#dn-dica');if(!t){t=document.createElement('div');t.id='dn-dica';t.className='dn-dica';document.body.appendChild(t)}return t}
+function area(el){const W=el.clientWidth||600,H=230,P={l:30,r:10,t:12,b:26},iw=W-P.l-P.r,ih=H-P.t-P.b,lab=dnCol(0),S=[['Total',dnCol(1),'#0294AD',.26],['Fora do horário',dnCol(2),'#E3A800',.12]],n=lab.length;
+ const mx=Math.ceil(Math.max(...S.flatMap(s=>s[1]),1)/4)*4,X=i=>P.l+i/(n-1)*iw,Y=v=>P.t+ih-v/mx*ih;
+ const s=sv('svg',{viewBox:`0 0 ${W} ${H}`,width:'100%',height:H,role:'img','aria-label':'Pacientes que chegaram por dia'}),defs=sv('defs',{},s);
+ for(let k=0;k<=4;k++){const y=Y(mx/4*k);sv('line',{x1:P.l,x2:W-P.r,y1:y,y2:y,stroke:'#EEF0F6'},s);sv('text',{x:P.l-8,y:y+4,'text-anchor':'end',class:'dn-ax'},s).textContent=Math.round(mx/4*k)}
+ const st=Math.ceil(n/(W<480?4:8));lab.forEach((r,i)=>{if((i%st&&i!=n-1)||(i!=n-1&&n-1-i<st*.6))return;sv('text',{x:X(i),y:H-6,'text-anchor':i==0?'start':i==n-1?'end':'middle',class:'dn-ax'},s).textContent=r});
+ S.forEach(([nm,v,c,o])=>{const l=curva(v.map((x,i)=>[X(i),Y(x)]));sv('path',{d:l+` L${X(n-1)},${Y(0)} L${X(0)},${Y(0)} Z`,fill:grad(defs,c,o)},s);sv('path',{d:l,fill:'none',stroke:c,'stroke-width':2.2,'stroke-linecap':'round'},s)});
+ const g=sv('line',{y1:P.t,y2:P.t+ih,stroke:'#C9CDDB',opacity:0},s),pts=S.map(x=>sv('circle',{r:4.5,fill:x[2],stroke:'#fff','stroke-width':2,opacity:0},s)),hit=sv('rect',{x:P.l-6,y:0,width:iw+12,height:H,fill:'transparent'},s),t=dnDica();
+ const on=e=>{const r=s.getBoundingClientRect(),cx=((e.touches?e.touches[0].clientX:e.clientX)-r.left)*(W/r.width),i=Math.max(0,Math.min(n-1,Math.round((cx-P.l)/iw*(n-1))));g.setAttribute('x1',X(i));g.setAttribute('x2',X(i));g.setAttribute('opacity',1);pts.forEach((p,j)=>{p.setAttribute('cx',X(i));p.setAttribute('cy',Y(S[j][1][i]));p.setAttribute('opacity',1)});
+  t.innerHTML=`<b>${lab[i]}</b>`+S.map(x=>`<div><i style="background:${x[2]}"></i>${x[0]}<span>${x[1][i]}</span></div>`).join('');t.style.opacity=1;const px=r.left+X(i)/W*r.width;t.style.left=Math.max(8,Math.min(innerWidth-t.offsetWidth-8,px-t.offsetWidth/2))+scrollX+'px';t.style.top=r.top+scrollY-t.offsetHeight-8+'px'};
+ const off=()=>{g.setAttribute('opacity',0);pts.forEach(p=>p.setAttribute('opacity',0));t.style.opacity=0};
+ hit.addEventListener('mousemove',on);hit.addEventListener('touchstart',on,{passive:true});hit.addEventListener('touchmove',on,{passive:true});hit.addEventListener('mouseleave',off);hit.addEventListener('touchend',()=>setTimeout(off,1500));
+ el.innerHTML='';el.appendChild(s)}
+function rDono(){
+ const mf=marca=='MF';$('#dn-mf').style.display=mf?'':'none';$('#dn-corpo').style.display=mf?'none':'';if(mf)return;
+ const D=DONO,conv=D.conf/D.leads*100,respP=D.resp/D.leads*100;
+ $('#dn-mesa').textContent=brl(D.abertos*D.valor);
+ $('#dn-why').textContent=`${D.abertos} pacientes conversaram com a Jully e ainda não marcaram. Cada um é uma consulta possível.`;
+ $('#dn-conf').innerHTML=`${D.conf}<small>consultas</small>`;$('#dn-confrs').textContent='= '+brl(D.conf*D.valor);
+ $('#dn-fora').innerHTML=`${D.fora}<small>pacientes</small>`;$('#dn-forapct').textContent=pctf(D.fora/D.leads*100)+' do total';
+ const M=[['Pacientes respondidos',pctf(respP),'meta 100%',respP,'var(--acc)',`Falta ${D.leads-D.resp} para bater a meta`,0],
+  ['Primeira resposta',D.respSeg+' s','meta até 60 s',100,'var(--ok)',`Meta batida: ${60-D.respSeg} s mais rápido que o limite`,0],
+  ['Conversão em consulta',pctf(conv,1),'meta '+D.metaConv+'%',conv/D.metaConv*100,'var(--acc2)',`Faltam ${Math.ceil(D.metaConv/100*D.leads)-D.conf} consultas para chegar em ${D.metaConv}%`,1],
+  ['Consultas no período',D.conf,'meta '+D.metaCons,D.conf/D.metaCons*100,'#E3A800',`Faltam ${D.metaCons-D.conf} consultas para a meta`,1]];
+ $('#dn-metas').innerHTML=M.map(m=>`<div class="dn-card"><div class="dn-l" style="color:var(--ink)">${m[0]}${m[6]?' <span class="dn-ex">exemplo</span>':''}</div><div class="dn-mt"><b>${m[1]}</b><small>${m[2]}</small></div><div class="bar" style="height:10px;margin:10px 0 8px"><i style="width:${Math.min(100,m[3])}%;background:${m[4]}"></i></div><div class="dn-f" style="margin:0">${m[5]}</div></div>`).join('');
+ $('#dn-leads').textContent=D.leads+' pacientes';
+ $('#dn-funil').innerHTML=[['Chegaram',D.leads,'var(--ink)'],['Receberam resposta',D.resp,'var(--acc)'],['Pediram consulta',D.ped,'var(--acc2)'],['Consulta confirmada',D.conf,'#7FB35A']].map(([l,v,c])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/D.leads*100}%;background:${c}"></i></div><b>${v}</b></div>`).join('');
+ $('#dn-convp').textContent=pctf(conv,1);
+ $('#dn-resp').innerHTML=`${D.respSeg}<small>segundos</small>`;
+ $('#dn-horas').innerHTML=`${(D.conv*D.min/60).toLocaleString('pt-BR',{maximumFractionDigits:1})}<small>horas</small>`;
+ $('#dn-msgs').textContent=`${D.msgs.toLocaleString('pt-BR')} mensagens da Jully em ${D.conv} conversas`;
+ const sem=dnSem(3),mx=Math.max(...sem.map(x=>x[1]),1);
+ $('#dn-sem').innerHTML=sem.map(([l,v],i)=>`<span title="${l}">${i+1}ª</span><div class="bar" title="Semana ${l}: ${v} pedidos"><i style="width:${v/mx*100}%;background:var(--acc2)"></i><em class="dn-bv">${v}</em></div>`).join('')+'<span></span><span class="demo">Semanas de 7 dias a partir de 17/11</span>';
+ $('#dn-esp').innerHTML=`${D.esp}<small>pacientes</small>`;$('#dn-espt').textContent=`maior espera: ${D.espDias} dias`;
+ $('#dn-falta').innerHTML=`${D.faltas}<small>de ${D.agenda} consultas</small>`;$('#dn-faltab').style.width=D.faltas/D.agenda*100+'%';
+ $('#dn-faltars').innerHTML=`${brl(D.faltas*D.valor)} que deixaram de entrar <span class="dn-ex">exemplo</span> · ${D.canc} cancelamentos`;
+ $('#dn-alertas').innerHTML=[['bad','Reclamações de pacientes',D.recl],['wa','Urgências passadas à equipe',D.urg],['ac','Conversas com a equipe em aberto',D.abertasEq]].map(([c,l,v])=>`<div class="it"><span class="ic" style="background:${COL[c]}"></span><div><b>${l}</b></div><b style="font-size:18px">${v}</b></div>`).join('');
+ requestAnimationFrame(dnGraf)}
+function dnGraf(){if(!$('#v-dono').classList.contains('on')||marca=='MF')return;spark($('#dn-sp1'),dnCol(1),'#7FD6E4');spark($('#dn-sp2'),dnSem(3).map(x=>x[1]),'#2D6298');spark($('#dn-sp3'),dnSem(2).map(x=>x[1]),'#0294AD');spark($('#dn-sp4'),dnSem(4).map(x=>x[1]),'#7A64C8');area($('#dn-area'))}
+addEventListener('hashchange',()=>setTimeout(dnGraf,0));
+{let w=innerWidth,t;addEventListener('resize',()=>{if(innerWidth==w)return;w=innerWidth;clearTimeout(t);t=setTimeout(dnGraf,150)})}
+
+function renderAll(){salvar();rGU();rDono();rHoje();rPend();rAg();rMed();rJully();rFal();rRest();rPac();rPM();rFun();rFal2()}
 renderAll();rEsp();show();
 }
 </script>
