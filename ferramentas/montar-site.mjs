@@ -18,8 +18,10 @@ const destino = path.join(raiz, 'site');
 
 const ARQUIVOS = ['index.html', 'favicon.ico', 'encaixes.js', 'encaixes-depois.js', 'ic-extensoes.js', 'ic-validacao.js', 'ic-menu.js', 'ic-barra.js', 'ic-painel.js', 'ic-previas.js',
     // Prévias do novo sistema (dados fictícios), páginas próprias: /gestao (e /gestao/<tela>) e /totem.
-    'gestao.html', 'totem.html', 'ic-guarda.js'];
-const PASTAS = ['assets'];
+    'gestao.html', 'totem.html', 'ic-guarda.js',
+    // Totem e tablet da recepção de verdade (SQL 65 + função ic-totem): /totem-app e /totem-app/recepcao.
+    'totem-sw.js'];
+const PASTAS = ['assets', 'totem-app'];
 
 function falhar(msg) {
     console.error('[montar-site] ' + msg);
