@@ -26,8 +26,8 @@ Este teste cobre as partes 1 (WhatsApp e agendamento) e 2 (faltas) das pendênci
 4. **Convênio antes do horário.** Diga que é pela Porto ou pela Amil e informe a carteirinha. A resposta depende do último número da carteirinha:
    - termina em 1 a 8: plano ativo, e ela segue para os horários;
    - termina em 0: plano inativo, e ela oferece a consulta particular;
-   - termina em 9: o portal não respondeu, e ela diz que a equipe confere (sem horário pelo convênio);
-   - Bradesco, SulAmérica, Allianz, Mediservice e NotreDame: ela passa para a equipe (decisão de 09/12: sem robô, quem agenda é o time);
+   - termina em 9: o portal não respondeu. Ela diz que vai conferir de novo e, uns 5 minutos depois, volta sozinha à conversa com o resultado (na simulação, a nova conferência dá ativo);
+   - Bradesco, SulAmérica, Allianz, Mediservice e NotreDame: ela pede o nome do plano e confere pela lista do Instituto (na simulação, qualquer plano informado é aceito). Decisão do Fabio em 16/12: a equipe não retorna; agendamento e elegibilidade são todos da Jully;
    - Unimed/CNU para consulta, ou convênio fora da lista: ela oferece a consulta particular.
 5. **Retorno só a partir do 32º dia.** O endócrino do histórico foi há 20 dias. Peça "retorno com a endócrino" e ela só oferece a partir do 32º dia. Diga "o médico pediu para voltar antes" e ela libera.
 6. **Faltas.**
@@ -41,7 +41,7 @@ Este teste cobre as partes 1 (WhatsApp e agendamento) e 2 (faltas) das pendênci
 ## Comandos do número de teste
 Os comandos não passam pela Jully.
 - `#teste agenda` mostra suas consultas de teste, o status e a nota ao médico.
-- `#teste faltei` marca a próxima consulta como falta, e a Jully pergunta o motivo.
+- `#teste faltei` leva a próxima consulta para ontem, no mesmo horário, marca a falta, e a Jully pergunta o motivo.
 - `#teste lembrete` manda agora o lembrete da próxima consulta.
 - `#teste reiniciar` apaga a conversa e as consultas do teste e volta ao histórico inicial.
 
