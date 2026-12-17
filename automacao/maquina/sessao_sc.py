@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import totem_exportar  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.2.1"
+VERSAO = "1.2.2"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"

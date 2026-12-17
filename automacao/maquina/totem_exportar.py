@@ -109,7 +109,37 @@ def buscar_cpf(pagina, codigo):
     return None
 
 
-def exportar(pagina, rpc, cfg, motivo, log, agenda=None):
+def _enviar(rpc, cfg, corpo):
+    try:
+        r = rpc(cfg, "ic_maquina_totem_importar", {"p_chave": cfg["chave"], "p": corpo})
+    except Exception as e:
+        corpo_erro = ""
+        try:
+            corpo_erro = e.read().decode("utf-8", "replace")[:300]  # erro do banco (sem dado de paciente)
+        except Exception:
+            pass
+        raise RuntimeError(f"banco recusou ({type(e).__name__}) {corpo_erro}")
+    if not r.get("ok"):
+        raise RuntimeError(f"banco recusou a exportação ({r.get('erro')})")
+    return r
+
+
+def reenviar_pendente(rpc, cfg, estado, log):
+    """Reenvia a última exportação que o banco recusou, SEM voltar ao Support Clinic."""
+    pend = estado.get("pendente")
+    if not pend:
+        return False
+    if pend["dia"] != dt.datetime.now(FUSO).date().isoformat():
+        estado.pop("pendente", None)  # de outro dia: descarta
+        return False
+    r = _enviar(rpc, cfg, pend["corpo"])
+    estado.pop("pendente", None)
+    log(f"exportação reenviada: {r.get('agendamentos')} agendamentos, {r.get('pacientes')} pacientes, "
+        f"{r.get('sem_cpf')} sem CPF")
+    return pend["assinatura"]
+
+
+def exportar(pagina, rpc, cfg, motivo, log, agenda=None, estado=None):
     dia = dt.datetime.now(FUSO).date()
     if agenda is None:
         agenda = ler_agenda(pagina, dia)
@@ -156,11 +186,14 @@ def exportar(pagina, rpc, cfg, motivo, log, agenda=None):
             "status": a.get("status") or None,
         } for a in agenda],
     }
-    r = rpc(cfg, "ic_maquina_totem_importar", {"p_chave": cfg["chave"], "p": corpo})
+    try:
+        r = _enviar(rpc, cfg, corpo)
+    except Exception:
+        if estado is not None:  # guarda só na memória para reenviar sem buscar de novo
+            estado["pendente"] = {"dia": dia.isoformat(), "corpo": corpo, "assinatura": assinatura(agenda)}
+        raise
     for p in corpo["pacientes"]:
         p.pop("cpf", None)  # tira da memória
-    if not r.get("ok"):
-        raise RuntimeError(f"banco recusou a exportação ({r.get('erro')})")
     log(f"exportação {motivo}: {r.get('agendamentos')} agendamentos, {r.get('pacientes')} pacientes, "
         f"CPF buscado de {buscados} novo(s) ({sem} sem CPF no Support), "
         f"{r.get('cpf_reaproveitado')} reaproveitado(s), {r.get('sem_cpf')} ainda sem CPF")
@@ -177,10 +210,18 @@ def tarefas(pagina, rpc, cfg, estado, log):
         return  # falhou há pouco: espera 30 min para não insistir no Support Clinic
 
     try:
+        if estado.get("pendente"):
+            sig = reenviar_pendente(rpc, cfg, estado, log)
+            if sig:
+                estado["assinatura"] = sig
+                estado["export_dia"] = hoje
+                estado["ultimo_encaixe"] = time.time()
+                return
+
         # 1) Madrugada (ou primeira vez no dia, se a máquina estava desligada)
         if estado.get("export_dia") != hoje and dia_util and JANELA_NOITE[0] <= t <= JANELA_ENCAIXE[1]:
-            motivo = "noite" if t <= JANELA_NOITE[1] else "recuperacao"
-            estado["assinatura"] = exportar(pagina, rpc, cfg, motivo, log)
+            motivo = "noite"  # base do dia (também quando a máquina estava desligada de madrugada)
+            estado["assinatura"] = exportar(pagina, rpc, cfg, motivo, log, estado=estado)
             estado["export_dia"] = hoje
             estado["ultimo_encaixe"] = time.time()
             return
@@ -192,7 +233,7 @@ def tarefas(pagina, rpc, cfg, estado, log):
             agenda = ler_agenda(pagina, agora.date())
             if assinatura(agenda) != estado.get("assinatura"):
                 log("agenda do dia mudou (encaixe, remarcação ou cancelamento): nova exportação completa")
-                estado["assinatura"] = exportar(pagina, rpc, cfg, "encaixe", log, agenda=agenda)
+                estado["assinatura"] = exportar(pagina, rpc, cfg, "encaixe", log, agenda=agenda, estado=estado)
             else:
                 log("encaixes: agenda do dia sem mudança")
     except SessaoCaiu:
@@ -200,9 +241,9 @@ def tarefas(pagina, rpc, cfg, estado, log):
         log("a sessão caiu durante a exportação; o próximo ciclo cuida do login")
     except Exception as e:
         estado["falha_em"] = time.time()
-        log(f"exportação falhou ({type(e).__name__}: {str(e)[:120]})")
+        log(f"exportação falhou ({type(e).__name__}: {str(e)[:300]})")
         try:
-            rpc(cfg, "ic_maquina_totem_falha", {"p_chave": cfg["chave"], "p_motivo": "maquina",
+            rpc(cfg, "ic_maquina_totem_falha", {"p_chave": cfg["chave"], "p_motivo": "noite",
                                                 "p_erro": f"{type(e).__name__}: {str(e)[:200]}"})
         except Exception:
             pass
