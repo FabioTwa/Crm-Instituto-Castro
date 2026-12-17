@@ -3,7 +3,7 @@
 Como funciona
   * Abre um Chromium com PERFIL PRÓPRIO e permanente (a sessão sobrevive a
     reinício do programa e da máquina, enquanto o Support Clinic não expirar).
-  * A cada 4-6 minutos confere, sem digitar nada, se ainda está logado.
+  * A cada 8-12 minutos confere, sem digitar nada, se ainda está logado.
   * Só quando a sessão caiu: busca usuário e senha no cofre do Supabase
     (função ic_maquina_credenciais, com a chave desta máquina), faz o login
     devagar, como uma pessoa, e volta a só conferir.
@@ -35,7 +35,7 @@ import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.0.0"
+VERSAO = "1.1.0"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -47,7 +47,8 @@ ARQ_CONFIG = PASTA / "config.json"
 ARQ_TRAVA = PASTA / "sessao_sc.trava"
 PERFIL = PASTA / "perfil-support-clinic"
 
-INTERVALO = (240, 360)          # conferência a cada 4-6 min
+INTERVALO = (480, 720)          # conferência a cada 8-12 min (só abre a tela; não loga)
+MIN_ENTRE_LOGINS = 1800         # sessão que cai de novo em menos de 30 min = algo errado: para e avisa
 ESPERA_SENHA_RECUSADA = 3600    # 60 min antes de tentar de novo
 ESPERA_ERRO_REDE = (60, 120)
 
@@ -212,7 +213,10 @@ def ciclo(pagina, cfg, estado):
     if conferir(pagina):
         if estado.get("parado"):
             log("sessão voltou (uma pessoa resolveu)")
+        ultimo = estado.get("ultimo_login")
         estado.clear()
+        if ultimo:
+            estado["ultimo_login"] = ultimo
         sinal(cfg, "logado")
         log("logado: nada a fazer")
         return
@@ -223,6 +227,13 @@ def ciclo(pagina, cfg, estado):
         sinal(cfg, "precisa_pessoa", estado.get("motivo"))
         log("aguardando uma pessoa (não tento de novo antes de 60 min)")
         return
+    ultimo = estado.get("ultimo_login")
+    if ultimo and time.time() - ultimo < MIN_ENTRE_LOGINS:
+        motivo = "a sessão caiu de novo menos de 30 min depois do último login; o robô parou para não insistir"
+        estado.update(parado=time.time(), motivo=motivo)
+        sinal(cfg, "precisa_pessoa", motivo)
+        log(f"PAROU: {motivo}")
+        return
     try:
         logar(pagina, cfg, "sessao_caiu")
     except Parada as e:
@@ -231,6 +242,7 @@ def ciclo(pagina, cfg, estado):
         log(f"PAROU: {e}")
         return
     estado.clear()
+    estado["ultimo_login"] = time.time()
     sinal(cfg, "relogou")
     log("logou de novo e ficou logado")
 
