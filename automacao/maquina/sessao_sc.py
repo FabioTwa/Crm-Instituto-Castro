@@ -1,0 +1,278 @@
+"""Máquina dedicada do IC: mantém o Support Clinic logado o tempo todo.
+
+Como funciona
+  * Abre um Chromium com PERFIL PRÓPRIO e permanente (a sessão sobrevive a
+    reinício do programa e da máquina, enquanto o Support Clinic não expirar).
+  * A cada 4-6 minutos confere, sem digitar nada, se ainda está logado.
+  * Só quando a sessão caiu: busca usuário e senha no cofre do Supabase
+    (função ic_maquina_credenciais, com a chave desta máquina), faz o login
+    devagar, como uma pessoa, e volta a só conferir.
+  * Captcha, código de verificação ou senha recusada: NÃO tenta passar. Avisa
+    (estado "precisa_pessoa" -> alerta por e-mail, Claude e Duet) e espera uma
+    pessoa resolver. Senha recusada só é tentada de novo depois de 60 minutos
+    ou quando a senha for trocada no cofre, para não bloquear a conta.
+  * Manda sinal de vida a cada conferência (ic_maquina_sinal).
+
+Segurança
+  * A senha nunca é gravada em disco nem impressa no log; fica só na memória
+    durante o login.
+  * A configuração (endereço, chave pública do Supabase e chave da máquina)
+    fica em %LOCALAPPDATA%\\IC-Maquina\\config.json (fora do repositório).
+
+Uso
+  python sessao_sc.py              janela visível (padrão)
+  python sessao_sc.py --oculto     sem janela
+  python sessao_sc.py --uma-vez    confere/loga uma vez e sai (teste)
+"""
+import datetime as dt
+import json
+import os
+import random
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+VERSAO = "1.0.0"
+SISTEMA = "support_clinic"
+BASE = "https://app.supportclinic.com.br"
+URL_LOGIN = BASE + "/login"
+URL_INICIO = BASE + "/"
+FUSO = ZoneInfo("America/Sao_Paulo")
+
+PASTA = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "IC-Maquina"
+ARQ_CONFIG = PASTA / "config.json"
+ARQ_TRAVA = PASTA / "sessao_sc.trava"
+PERFIL = PASTA / "perfil-support-clinic"
+
+INTERVALO = (240, 360)          # conferência a cada 4-6 min
+ESPERA_SENHA_RECUSADA = 3600    # 60 min antes de tentar de novo
+ESPERA_ERRO_REDE = (60, 120)
+
+
+def log(msg):
+    agora = dt.datetime.now(FUSO).strftime("%d/%m %H:%M:%S")
+    linha = f"[{agora}] {msg}"
+    print(linha, flush=True)
+    try:
+        with open(PASTA / "sessao_sc.log", "a", encoding="utf-8") as f:
+            f.write(linha + "\n")
+    except OSError:
+        pass
+
+
+def carregar_config():
+    cfg = {}
+    if ARQ_CONFIG.exists():
+        cfg = json.loads(ARQ_CONFIG.read_text(encoding="utf-8"))
+    cfg.setdefault("supabase_url", os.environ.get("IC_SUPABASE_URL", ""))
+    cfg.setdefault("apikey", os.environ.get("IC_SUPABASE_APIKEY", ""))
+    cfg.setdefault("chave", os.environ.get("IC_MAQUINA_CHAVE", ""))
+    faltando = [k for k in ("supabase_url", "apikey", "chave") if not cfg.get(k)]
+    if faltando:
+        raise SystemExit(f"Configuração incompleta ({', '.join(faltando)}). Arquivo: {ARQ_CONFIG}")
+    return cfg
+
+
+def rpc(cfg, funcao, corpo):
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/rpc/" + funcao
+    req = urllib.request.Request(url, data=json.dumps(corpo).encode("utf-8"), method="POST", headers={
+        "Content-Type": "application/json",
+        "apikey": cfg["apikey"],
+        "Authorization": "Bearer " + cfg["apikey"],
+    })
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8") or "{}")
+
+
+def sinal(cfg, estado, detalhe=None):
+    try:
+        r = rpc(cfg, "ic_maquina_sinal", {
+            "p_chave": cfg["chave"], "p_sistema": SISTEMA, "p_estado": estado,
+            "p_detalhe": detalhe, "p_versao": VERSAO,
+        })
+        if not r.get("ok"):
+            log(f"sinal recusado: {r.get('erro')}")
+    except Exception as e:  # sem internet: segue conferindo
+        log(f"sinal não enviado ({type(e).__name__})")
+
+
+def buscar_credenciais(cfg, motivo):
+    r = rpc(cfg, "ic_maquina_credenciais", {"p_chave": cfg["chave"], "p_sistema": SISTEMA, "p_motivo": motivo})
+    if not r.get("ok"):
+        raise Parada(f"não consegui buscar a senha no cofre ({r.get('erro')})")
+    return r["usuario"], r["senha"]
+
+
+class Parada(Exception):
+    """Precisa de uma pessoa: o programa não tenta passar sozinho."""
+
+
+class Trava:
+    """Garante um único programa por máquina (dois navegadores no mesmo perfil quebram)."""
+
+    def __enter__(self):
+        PASTA.mkdir(parents=True, exist_ok=True)
+        try:
+            self.fd = os.open(ARQ_TRAVA, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            idade = time.time() - ARQ_TRAVA.stat().st_mtime
+            if idade < 900:
+                raise SystemExit("Já existe um programa da máquina rodando (trava recente).")
+            ARQ_TRAVA.unlink(missing_ok=True)
+            self.fd = os.open(ARQ_TRAVA, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(self.fd, str(os.getpid()).encode())
+        return self
+
+    def tocar(self):
+        try:
+            os.utime(ARQ_TRAVA, None)
+        except OSError:
+            pass
+
+    def __exit__(self, *a):
+        os.close(self.fd)
+        ARQ_TRAVA.unlink(missing_ok=True)
+
+
+def digitar(pagina, seletor, texto):
+    campo = pagina.locator(seletor)
+    campo.click()
+    time.sleep(random.uniform(0.8, 2.0))
+    campo.press("Control+a")
+    campo.press("Backspace")
+    for letra in texto:
+        pagina.keyboard.type(letra)
+        time.sleep(random.uniform(0.10, 0.32))
+    time.sleep(random.uniform(1.0, 2.5))
+
+
+def tem_bloqueio(pagina):
+    return pagina.locator(
+        "iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[src*='turnstile'], "
+        "[class*='captcha'], [id*='captcha'], input[name*='code'], input[name*='otp'], input[name*='token2fa']"
+    ).count() > 0
+
+
+def na_tela_de_login(pagina):
+    return "/login" in pagina.url or pagina.locator("input[name='password']").count() > 0
+
+
+def conferir(pagina):
+    """True = logado. Só abre a tela inicial; não digita nada."""
+    pagina.goto(URL_INICIO, wait_until="domcontentloaded")
+    time.sleep(random.uniform(2, 5))
+    return not na_tela_de_login(pagina)
+
+
+def logar(pagina, cfg, motivo):
+    if "/login" not in pagina.url:
+        pagina.goto(URL_LOGIN, wait_until="domcontentloaded")
+    time.sleep(random.uniform(4, 9))
+    if tem_bloqueio(pagina):
+        raise Parada("o Support Clinic pediu captcha ou código de verificação")
+    if pagina.locator("input[name='email']").count() != 1 or pagina.locator("input[name='password']").count() != 1:
+        raise Parada("a tela de login do Support Clinic mudou; o robô não reconhece os campos")
+    usuario, senha = buscar_credenciais(cfg, motivo)
+    try:
+        digitar(pagina, "input[name='email']", usuario)
+        time.sleep(random.uniform(2, 5))
+        digitar(pagina, "input[name='password']", senha)
+    finally:
+        usuario = senha = None  # noqa: F841 (tira da memória o quanto antes)
+    time.sleep(random.uniform(2, 5))
+    pagina.locator("form[action$='/login'] button[type='submit']").click()
+    pagina.wait_for_load_state("domcontentloaded")
+    time.sleep(random.uniform(5, 10))
+    if tem_bloqueio(pagina):
+        raise Parada("depois do login o Support Clinic pediu captcha ou código de verificação")
+    if na_tela_de_login(pagina):
+        raise Parada("o Support Clinic recusou o login (senha errada, usuário bloqueado ou acesso removido)")
+
+
+def abrir(p, oculto):
+    PERFIL.mkdir(parents=True, exist_ok=True)
+    ctx = p.chromium.launch_persistent_context(
+        str(PERFIL),
+        headless=oculto,
+        locale="pt-BR",
+        timezone_id="America/Sao_Paulo",
+        viewport={"width": 1366, "height": 768},
+        accept_downloads=True,
+    )
+    pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
+    pagina.set_default_timeout(45000)
+    return ctx, pagina
+
+
+def ciclo(pagina, cfg, estado):
+    """Uma conferência. estado guarda a última parada para não insistir."""
+    if conferir(pagina):
+        if estado.get("parado"):
+            log("sessão voltou (uma pessoa resolveu)")
+        estado.clear()
+        sinal(cfg, "logado")
+        log("logado: nada a fazer")
+        return
+
+    log("sessão caiu")
+    parado_em = estado.get("parado")
+    if parado_em and time.time() - parado_em < ESPERA_SENHA_RECUSADA:
+        sinal(cfg, "precisa_pessoa", estado.get("motivo"))
+        log("aguardando uma pessoa (não tento de novo antes de 60 min)")
+        return
+    try:
+        logar(pagina, cfg, "sessao_caiu")
+    except Parada as e:
+        estado.update(parado=time.time(), motivo=str(e))
+        sinal(cfg, "precisa_pessoa", str(e))
+        log(f"PAROU: {e}")
+        return
+    estado.clear()
+    sinal(cfg, "relogou")
+    log("logou de novo e ficou logado")
+
+
+def main():
+    oculto = "--oculto" in sys.argv
+    uma_vez = "--uma-vez" in sys.argv
+    cfg = carregar_config()
+    from playwright.sync_api import sync_playwright
+
+    with Trava() as trava:
+        log(f"programa da máquina {VERSAO} iniciado")
+        estado = {}
+        while True:
+            try:
+                with sync_playwright() as p:
+                    ctx, pagina = abrir(p, oculto)
+                    try:
+                        while True:
+                            trava.tocar()
+                            try:
+                                ciclo(pagina, cfg, estado)
+                            except urllib.error.URLError as e:
+                                log(f"sem internet ou Supabase fora ({type(e).__name__})")
+                            if uma_vez:
+                                return 0
+                            time.sleep(random.uniform(*INTERVALO))
+                    finally:
+                        try:
+                            ctx.close()
+                        except Exception:
+                            pass
+            except KeyboardInterrupt:
+                log("encerrado pelo usuário")
+                return 0
+            except Exception as e:  # navegador fechou/travou: reabre
+                log(f"navegador caiu ({type(e).__name__}); reabrindo")
+                sinal(cfg, "erro", f"navegador reaberto ({type(e).__name__})")
+                if uma_vez:
+                    return 3
+                time.sleep(random.uniform(*ESPERA_ERRO_REDE))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
