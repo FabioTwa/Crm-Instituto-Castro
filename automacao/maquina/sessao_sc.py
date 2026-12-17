@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import totem_exportar  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.2.0"
+VERSAO = "1.2.1"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -301,9 +301,9 @@ def main():
                             try:
                                 logado = ciclo(pagina, cfg, estado)
                                 if logado and exportar_agora:
-                                    totem_exportar.exportar(ctx, rpc, cfg, "manual", log)
+                                    totem_exportar.exportar(pagina, rpc, cfg, "manual", log)
                                 elif logado and not uma_vez:
-                                    totem_exportar.tarefas(ctx, rpc, cfg, tarefas, log)
+                                    totem_exportar.tarefas(pagina, rpc, cfg, tarefas, log)
                             except urllib.error.URLError as e:
                                 log(f"sem internet ou Supabase fora ({type(e).__name__})")
                             if uma_vez:

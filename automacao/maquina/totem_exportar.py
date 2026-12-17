@@ -41,23 +41,38 @@ def _sem_acento(s):
     return "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn").lower()
 
 
-def _json(resp):
-    ctype = (resp.headers.get("content-type") or "").lower()
-    if resp.status in (401, 419) or "/login" in resp.url or "json" not in ctype:
+_FETCH = """async (u) => {
+  const r = await fetch(u, {credentials: 'same-origin', headers: {
+    'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01'}});
+  return {status: r.status, ctype: r.headers.get('content-type') || '', url: r.url, texto: await r.text()};
+}"""
+
+
+def _get(pagina, url, params):
+    """Faz a chamada DE DENTRO da tela do Support Clinic (mesmos cookies e
+    cabeçalhos que a própria tela usa), em vez de uma requisição solta."""
+    from urllib.parse import urlencode
+    if not pagina.url.startswith(BASE):
+        pagina.goto(BASE + "/", wait_until="domcontentloaded")
+    r = pagina.evaluate(_FETCH, url + "?" + urlencode(params))
+    ctype = (r.get("ctype") or "").lower()
+    if r.get("status") in (401, 419) or "/login" in (r.get("url") or ""):
         raise SessaoCaiu()
-    if resp.status != 200:
-        raise RuntimeError(f"Support Clinic respondeu {resp.status}")
-    return resp.json()
+    if r.get("status") != 200:
+        raise RuntimeError(f"Support Clinic respondeu {r.get('status')}")
+    try:
+        return json.loads(r.get("texto") or "")
+    except ValueError:
+        raise RuntimeError(f"resposta não veio em JSON (tipo {ctype[:40] or 'vazio'})")
 
 
-def ler_agenda(ctx, dia):
+def ler_agenda(pagina, dia):
     inicio = dt.datetime.combine(dia, dt.time(0, 0), FUSO)
     fim = inicio + dt.timedelta(days=1)
-    resp = ctx.request.get(URL_AGENDA, params={
+    itens = _get(pagina, URL_AGENDA, {
         "status_id": "0", "vacancy_id": "0", "professional_id": "0", "client_id": "0",
         "freeEvents": "true", "start": inicio.isoformat(), "end": fim.isoformat(),
-    }, timeout=60000)
-    itens = _json(resp)
+    })
     if not isinstance(itens, list):
         raise RuntimeError("a agenda não veio como lista")
     saida = []
@@ -86,19 +101,18 @@ def _hora(dia_txt):
     return d.isoformat()
 
 
-def buscar_cpf(ctx, codigo):
-    resp = ctx.request.get(URL_BUSCA, params={"q": str(codigo)}, timeout=30000)
-    dados = _json(resp)
+def buscar_cpf(pagina, codigo):
+    dados = _get(pagina, URL_BUSCA, {"q": str(codigo)})
     for r in (dados or {}).get("results", []):
         if str(r.get("id")) == str(codigo):
             return (r.get("cpf") or "").strip() or None
     return None
 
 
-def exportar(ctx, rpc, cfg, motivo, log, agenda=None):
+def exportar(pagina, rpc, cfg, motivo, log, agenda=None):
     dia = dt.datetime.now(FUSO).date()
     if agenda is None:
-        agenda = ler_agenda(ctx, dia)
+        agenda = ler_agenda(pagina, dia)
 
     pacientes = {}
     for a in agenda:
@@ -121,7 +135,7 @@ def exportar(ctx, rpc, cfg, motivo, log, agenda=None):
     buscados = sem = 0
     for cod in faltando[:MAX_BUSCAS_POR_RODADA]:
         time.sleep(random.uniform(*PAUSA_BUSCA))
-        cpf = buscar_cpf(ctx, cod)
+        cpf = buscar_cpf(pagina, cod)
         buscados += 1
         if cpf:
             pacientes[cod]["cpf"] = cpf
@@ -153,7 +167,7 @@ def exportar(ctx, rpc, cfg, motivo, log, agenda=None):
     return assinatura(agenda)
 
 
-def tarefas(ctx, rpc, cfg, estado, log):
+def tarefas(pagina, rpc, cfg, estado, log):
     """Chamado a cada ciclo, só quando a sessão está logada."""
     agora = dt.datetime.now(FUSO)
     hoje = agora.date().isoformat()
@@ -166,7 +180,7 @@ def tarefas(ctx, rpc, cfg, estado, log):
         # 1) Madrugada (ou primeira vez no dia, se a máquina estava desligada)
         if estado.get("export_dia") != hoje and dia_util and JANELA_NOITE[0] <= t <= JANELA_ENCAIXE[1]:
             motivo = "noite" if t <= JANELA_NOITE[1] else "recuperacao"
-            estado["assinatura"] = exportar(ctx, rpc, cfg, motivo, log)
+            estado["assinatura"] = exportar(pagina, rpc, cfg, motivo, log)
             estado["export_dia"] = hoje
             estado["ultimo_encaixe"] = time.time()
             return
@@ -175,13 +189,14 @@ def tarefas(ctx, rpc, cfg, estado, log):
         if (estado.get("export_dia") == hoje and dia_util and JANELA_ENCAIXE[0] <= t <= JANELA_ENCAIXE[1]
                 and time.time() - estado.get("ultimo_encaixe", 0) >= INTERVALO_ENCAIXE):
             estado["ultimo_encaixe"] = time.time()
-            agenda = ler_agenda(ctx, agora.date())
+            agenda = ler_agenda(pagina, agora.date())
             if assinatura(agenda) != estado.get("assinatura"):
                 log("agenda do dia mudou (encaixe, remarcação ou cancelamento): nova exportação completa")
-                estado["assinatura"] = exportar(ctx, rpc, cfg, "encaixe", log, agenda=agenda)
+                estado["assinatura"] = exportar(pagina, rpc, cfg, "encaixe", log, agenda=agenda)
             else:
                 log("encaixes: agenda do dia sem mudança")
     except SessaoCaiu:
+        estado["falha_em"] = time.time()  # não insiste: espera 30 min
         log("a sessão caiu durante a exportação; o próximo ciclo cuida do login")
     except Exception as e:
         estado["falha_em"] = time.time()
