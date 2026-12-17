@@ -12,5 +12,7 @@ Só faz login quando a sessão cai; a senha vem do cofre do Supabase (SQL 67).
    `select public.ic_maquina_definir_credenciais('support_clinic', 'usuario', 'senha');`
 4. Iniciar com o Windows: tarefa agendada "Ao fazer logon" rodando `pythonw sessao_sc.py`.
 
+Exportação do totem: `totem_exportar.py` (madrugada 05:00-05:40 + encaixes a cada 20 min, 06:30-19:00, seg-sáb; CPF só de paciente novo). Teste: `python sessao_sc.py --exportar-agora`.
+
 Log: `%LOCALAPPDATA%\IC-Maquina\sessao_sc.log` (sem senha, sem paciente).
 Desligar a máquina: `update public.ic_maquinas set ativa = false where nome = '...';`

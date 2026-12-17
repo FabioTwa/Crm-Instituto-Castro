@@ -1,0 +1,193 @@
+"""Exportação da agenda do dia para o totem, usando a sessão já aberta.
+
+Regras (Fabio, 14 e 17/12/2026):
+  * Exportação completa da agenda do dia de madrugada (05:00-05:40).
+  * Encaixe: a cada ~20 min, das 06:30 às 19:00 (seg-sáb), uma leitura leve
+    (UMA chamada à agenda do dia). Se a lista de agendamentos mudou, faz nova
+    exportação completa. Se não mudou, não manda nada.
+  * CPF: o banco guarda (criptografado) o CPF de quem já veio antes. A máquina
+    só busca no Support Clinic o CPF de paciente NOVO, um por vez, com pausa.
+  * Nada de paciente vai para o log: só contagens.
+  * Sessão caída (resposta vira tela de login) = devolve "sessao_caiu" e o
+    ciclo normal cuida do login. Nunca loga daqui.
+"""
+import datetime as dt
+import hashlib
+import json
+import random
+import time
+from zoneinfo import ZoneInfo
+
+BASE = "https://app.supportclinic.com.br"
+URL_AGENDA = BASE + "/atendimento/agenda/calendar"
+URL_BUSCA = BASE + "/comercial/clientes/search"
+FUSO = ZoneInfo("America/Sao_Paulo")
+
+JANELA_NOITE = (dt.time(5, 0), dt.time(5, 40))
+JANELA_ENCAIXE = (dt.time(6, 30), dt.time(19, 0))
+INTERVALO_ENCAIXE = 20 * 60
+PAUSA_BUSCA = (4.0, 9.0)
+MAX_BUSCAS_POR_RODADA = 120
+# Status que não vão para o totem (comparação sem acento, em minúsculas).
+STATUS_FORA = ("cancel", "desmarc", "falt", "bloque")
+
+
+class SessaoCaiu(Exception):
+    pass
+
+
+def _sem_acento(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn").lower()
+
+
+def _json(resp):
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if resp.status in (401, 419) or "/login" in resp.url or "json" not in ctype:
+        raise SessaoCaiu()
+    if resp.status != 200:
+        raise RuntimeError(f"Support Clinic respondeu {resp.status}")
+    return resp.json()
+
+
+def ler_agenda(ctx, dia):
+    inicio = dt.datetime.combine(dia, dt.time(0, 0), FUSO)
+    fim = inicio + dt.timedelta(days=1)
+    resp = ctx.request.get(URL_AGENDA, params={
+        "status_id": "0", "vacancy_id": "0", "professional_id": "0", "client_id": "0",
+        "freeEvents": "true", "start": inicio.isoformat(), "end": fim.isoformat(),
+    }, timeout=60000)
+    itens = _json(resp)
+    if not isinstance(itens, list):
+        raise RuntimeError("a agenda não veio como lista")
+    saida = []
+    for it in itens:
+        try:
+            cliente = int(it.get("client_id") or 0)
+        except (TypeError, ValueError):
+            cliente = 0
+        ini = str(it.get("start") or "")
+        if cliente <= 0 or not ini.startswith(dia.isoformat()):
+            continue  # bloqueio, horário livre ou outro dia
+        if any(x in _sem_acento(str(it.get("status") or "")) for x in STATUS_FORA):
+            continue
+        saida.append(it)
+    return saida
+
+
+def assinatura(agenda):
+    chaves = sorted(f"{a.get('id')}|{a.get('start')}|{a.get('client_id')}|{a.get('status_id')}" for a in agenda)
+    return hashlib.sha256("\n".join(chaves).encode()).hexdigest()
+
+
+def _hora(dia_txt):
+    # "AAAA-MM-DD HH:MM:SS" no horário de Brasília -> ISO com fuso
+    d = dt.datetime.strptime(dia_txt[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=FUSO)
+    return d.isoformat()
+
+
+def buscar_cpf(ctx, codigo):
+    resp = ctx.request.get(URL_BUSCA, params={"q": str(codigo)}, timeout=30000)
+    dados = _json(resp)
+    for r in (dados or {}).get("results", []):
+        if str(r.get("id")) == str(codigo):
+            return (r.get("cpf") or "").strip() or None
+    return None
+
+
+def exportar(ctx, rpc, cfg, motivo, log, agenda=None):
+    dia = dt.datetime.now(FUSO).date()
+    if agenda is None:
+        agenda = ler_agenda(ctx, dia)
+
+    pacientes = {}
+    for a in agenda:
+        cod = str(int(a["client_id"]))
+        if cod not in pacientes:
+            pacientes[cod] = {
+                "codigo": cod,
+                "nome": (a.get("completed_name") or a.get("name") or a.get("short_name") or "").strip(),
+                "telefone": a.get("telephone") or "",
+                "convenio": a.get("health_plan") or "",
+            }
+
+    faltando = []
+    if pacientes:
+        r = rpc(cfg, "ic_maquina_totem_cpf_faltando", {"p_chave": cfg["chave"], "p_codigos": list(pacientes)})
+        if not r.get("ok"):
+            raise RuntimeError(f"banco recusou a consulta de CPF ({r.get('erro')})")
+        faltando = list(r.get("faltando") or [])
+
+    buscados = sem = 0
+    for cod in faltando[:MAX_BUSCAS_POR_RODADA]:
+        time.sleep(random.uniform(*PAUSA_BUSCA))
+        cpf = buscar_cpf(ctx, cod)
+        buscados += 1
+        if cpf:
+            pacientes[cod]["cpf"] = cpf
+        else:
+            sem += 1
+
+    corpo = {
+        "origem": "support_clinic", "motivo": motivo,
+        "periodo_inicio": dia.isoformat(), "periodo_fim": dia.isoformat(),
+        "pacientes": list(pacientes.values()),
+        "agendamentos": [{
+            "codigo": str(a.get("id")),
+            "paciente_codigo": str(int(a["client_id"])),
+            "inicio": _hora(str(a["start"])),
+            "fim": _hora(str(a["end"])) if a.get("end") else None,
+            "profissional": a.get("professional") or None,
+            "convenio": a.get("health_plan") or None,
+            "status": a.get("status") or None,
+        } for a in agenda],
+    }
+    r = rpc(cfg, "ic_maquina_totem_importar", {"p_chave": cfg["chave"], "p": corpo})
+    for p in corpo["pacientes"]:
+        p.pop("cpf", None)  # tira da memória
+    if not r.get("ok"):
+        raise RuntimeError(f"banco recusou a exportação ({r.get('erro')})")
+    log(f"exportação {motivo}: {r.get('agendamentos')} agendamentos, {r.get('pacientes')} pacientes, "
+        f"CPF buscado de {buscados} novo(s) ({sem} sem CPF no Support), "
+        f"{r.get('cpf_reaproveitado')} reaproveitado(s), {r.get('sem_cpf')} ainda sem CPF")
+    return assinatura(agenda)
+
+
+def tarefas(ctx, rpc, cfg, estado, log):
+    """Chamado a cada ciclo, só quando a sessão está logada."""
+    agora = dt.datetime.now(FUSO)
+    hoje = agora.date().isoformat()
+    dia_util = agora.isoweekday() <= 6  # seg-sáb
+    t = agora.time()
+    if time.time() - estado.get("falha_em", 0) < 1800:
+        return  # falhou há pouco: espera 30 min para não insistir no Support Clinic
+
+    try:
+        # 1) Madrugada (ou primeira vez no dia, se a máquina estava desligada)
+        if estado.get("export_dia") != hoje and dia_util and JANELA_NOITE[0] <= t <= JANELA_ENCAIXE[1]:
+            motivo = "noite" if t <= JANELA_NOITE[1] else "recuperacao"
+            estado["assinatura"] = exportar(ctx, rpc, cfg, motivo, log)
+            estado["export_dia"] = hoje
+            estado["ultimo_encaixe"] = time.time()
+            return
+
+        # 2) Encaixes: leitura leve a cada ~20 min no horário da clínica
+        if (estado.get("export_dia") == hoje and dia_util and JANELA_ENCAIXE[0] <= t <= JANELA_ENCAIXE[1]
+                and time.time() - estado.get("ultimo_encaixe", 0) >= INTERVALO_ENCAIXE):
+            estado["ultimo_encaixe"] = time.time()
+            agenda = ler_agenda(ctx, agora.date())
+            if assinatura(agenda) != estado.get("assinatura"):
+                log("agenda do dia mudou (encaixe, remarcação ou cancelamento): nova exportação completa")
+                estado["assinatura"] = exportar(ctx, rpc, cfg, "encaixe", log, agenda=agenda)
+            else:
+                log("encaixes: agenda do dia sem mudança")
+    except SessaoCaiu:
+        log("a sessão caiu durante a exportação; o próximo ciclo cuida do login")
+    except Exception as e:
+        estado["falha_em"] = time.time()
+        log(f"exportação falhou ({type(e).__name__}: {str(e)[:120]})")
+        try:
+            rpc(cfg, "ic_maquina_totem_falha", {"p_chave": cfg["chave"], "p_motivo": "maquina",
+                                                "p_erro": f"{type(e).__name__}: {str(e)[:200]}"})
+        except Exception:
+            pass

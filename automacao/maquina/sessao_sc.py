@@ -23,6 +23,7 @@ Uso
   python sessao_sc.py              janela visível (padrão)
   python sessao_sc.py --oculto     sem janela
   python sessao_sc.py --uma-vez    confere/loga uma vez e sai (teste)
+  python sessao_sc.py --exportar-agora   confere/loga, exporta a agenda de hoje e sai
 """
 import datetime as dt
 import json
@@ -33,9 +34,12 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import totem_exportar  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.1.0"
+VERSAO = "1.2.0"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -111,6 +115,34 @@ class Parada(Exception):
     """Precisa de uma pessoa: o programa não tenta passar sozinho."""
 
 
+def _pid_da_trava():
+    try:
+        return int(ARQ_TRAVA.read_text().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def _processo_vivo(pid):
+    """Confere se o dono da trava ainda existe (sem matar nada)."""
+    if pid <= 0 or pid == os.getpid():
+        return False
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        codigo = ctypes.c_ulong()
+        k.GetExitCodeProcess(h, ctypes.byref(codigo))
+        k.CloseHandle(h)
+        return codigo.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 class Trava:
     """Garante um único programa por máquina (dois navegadores no mesmo perfil quebram)."""
 
@@ -120,8 +152,8 @@ class Trava:
             self.fd = os.open(ARQ_TRAVA, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
             idade = time.time() - ARQ_TRAVA.stat().st_mtime
-            if idade < 900:
-                raise SystemExit("Já existe um programa da máquina rodando (trava recente).")
+            if idade < 900 and _processo_vivo(_pid_da_trava()):
+                raise SystemExit("Já existe um programa da máquina rodando.")
             ARQ_TRAVA.unlink(missing_ok=True)
             self.fd = os.open(ARQ_TRAVA, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         os.write(self.fd, str(os.getpid()).encode())
@@ -219,7 +251,7 @@ def ciclo(pagina, cfg, estado):
             estado["ultimo_login"] = ultimo
         sinal(cfg, "logado")
         log("logado: nada a fazer")
-        return
+        return True
 
     log("sessão caiu")
     parado_em = estado.get("parado")
@@ -245,17 +277,20 @@ def ciclo(pagina, cfg, estado):
     estado["ultimo_login"] = time.time()
     sinal(cfg, "relogou")
     log("logou de novo e ficou logado")
+    return True
 
 
 def main():
     oculto = "--oculto" in sys.argv
-    uma_vez = "--uma-vez" in sys.argv
+    exportar_agora = "--exportar-agora" in sys.argv
+    uma_vez = "--uma-vez" in sys.argv or exportar_agora
     cfg = carregar_config()
     from playwright.sync_api import sync_playwright
 
     with Trava() as trava:
         log(f"programa da máquina {VERSAO} iniciado")
         estado = {}
+        tarefas = {}  # estado da exportação do totem (separado do login)
         while True:
             try:
                 with sync_playwright() as p:
@@ -264,7 +299,11 @@ def main():
                         while True:
                             trava.tocar()
                             try:
-                                ciclo(pagina, cfg, estado)
+                                logado = ciclo(pagina, cfg, estado)
+                                if logado and exportar_agora:
+                                    totem_exportar.exportar(ctx, rpc, cfg, "manual", log)
+                                elif logado and not uma_vez:
+                                    totem_exportar.tarefas(ctx, rpc, cfg, tarefas, log)
                             except urllib.error.URLError as e:
                                 log(f"sem internet ou Supabase fora ({type(e).__name__})")
                             if uma_vez:
