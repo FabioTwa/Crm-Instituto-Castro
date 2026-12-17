@@ -201,7 +201,7 @@ declare
   m public.ic_maquinas;
   v_sis text := lower(trim(coalesce(p_sistema, '')));
   v_est text := lower(trim(coalesce(p_estado, '')));
-  v_ev uuid;
+  v_ev bigint;
 begin
   m := public.ic_maquina_por_chave(p_chave);
   if m.id is null then
@@ -258,7 +258,7 @@ set search_path = public
 as $$
 declare
   m record;
-  v_ev uuid;
+  v_ev bigint;
   v_novas int := 0;
 begin
   for m in select * from public.ic_maquinas where ativa loop
