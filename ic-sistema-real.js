@@ -5,7 +5,8 @@
 // o que já existe de real no banco e redesenha as telas que têm dado:
 //   ic_gestao_dados()      (SQL 71) agenda do dia do Support Clinic, CRM, Jully, operação;
 //   ic_sistema_painel()    (SQL 73) pendências, acontecimentos e logins da máquina;
-//   ic_painel_dono(ini,fim)(SQL 65) Relatório do Dono (só para quem tem o Painel Geral).
+//   ic_painel_dono(ini,fim)(SQL 65) Relatório do Dono (só para quem tem o Painel Geral);
+//   ic_sistema_historico() (SQL 74) fotos diárias do Support Clinic, consultas de leads, quedas, uso da Jully.
 // O painel chama window.icReal() no fim de cada renderAll(), então trocar marca ou período
 // redesenha com os dados reais. Telas sem dado real ficam com a marca "Prévia".
 // LGPD: o banco já devolve só o final do telefone e nunca o CPF; aqui nada é guardado.
@@ -16,6 +17,7 @@
   var ATUALIZA_MS = 2 * 60 * 1000;
   var D = null;        // ic_gestao_dados
   var P = null;        // ic_sistema_painel
+  var H = null;        // ic_sistema_historico (SQL 74)
   var DONO = null;     // { dia, semana, mes } de ic_painel_dono, ou null sem acesso
   var carregando = false;
   var pTab = 'todas';
@@ -147,10 +149,57 @@
       L.push([mn != null && mn <= 10 ? 'ok' : 'wa', (t.tipo === 'tablet' ? 'Tablet · ' : 'Totem · ') + t.nome,
         (mn == null ? 'Nunca deu sinal' : 'Último sinal ' + haQuanto(mn)) + (t.fila ? ' · ' + t.fila + ' check-in(s) na fila' : '')]);
     });
+    var SD = (H && H.sc_dias) || [];
+    if (SD.length) {
+      var u = SD[SD.length - 1], um = minDesde(u.em);
+      L.push([um != null && um <= 26 * 60 ? 'ok' : 'wa', 'Robô diário do Support Clinic',
+        'Última leitura da agenda inteira ' + haQuanto(um) + ' · ' + num(u.linhas) + ' agendamentos']);
+    }
+    var WQ = (H && H.whatsapp) || [];
+    if (WQ.length) {
+      var q = WQ[0], qd = new Date(q.desde);
+      L.push([q.ate ? 'ok' : 'bad', 'Quedas do WhatsApp',
+        q.ate ? 'Última queda em ' + qd.toLocaleDateString('pt-BR', { timeZone: TZ }) + (q.min != null ? ', durou ' + (q.min < 120 ? q.min + ' min' : Math.round(q.min / 60) + ' h') : '') + ' · ' + WQ.length + ' no total'
+              : 'Desconectado desde ' + qd.toLocaleString('pt-BR', { timeZone: TZ })]);
+    }
     if (op.eventos_abertos) L.push(['bad', 'Alertas abertos', op.eventos_abertos + ' alerta(s) de totem ou máquina sem fechar']);
     var j = D.jully || {};
     L.push([j.passagens_abertas ? 'wa' : 'ok', 'Jully: passagens para a equipe', j.passagens_abertas ? j.passagens_abertas + ' em aberto' : 'Nenhuma em aberto']);
     return L;
+  }
+
+  /* ---------- histórico do Support Clinic (fotos diárias do robô) ---------- */
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  function st(o, k) { return Number((o && o[k]) || 0); }
+  function pct1(a, b) { return b ? (a / b * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'; }
+  // Um mês por período da foto (o robô exporta do 1º dia do mês até o fim do mês seguinte).
+  // Vale a última foto de cada período: atendidos e faltas são quase todos do 1º mês.
+  function scMeses() {
+    var M = {};
+    ((H && H.sc_dias) || []).forEach(function (d) { M[d.periodo_ini] = d; });
+    return Object.keys(M).sort().map(function (k) {
+      var d = M[k], s = d.status || {}, a = st(s, 'Atendido'), f = st(s, 'Faltou');
+      var mes = parseInt(k.slice(5, 7), 10) - 1;
+      return { ini: k, mes: MESES[mes], ate: d.dia, atendidos: a, faltas: f, cancel: st(s, 'Cancelado') + st(s, 'Desmarcado'), reag: st(s, 'Reagendado'), taxa: a + f ? f / (a + f) * 100 : null };
+    });
+  }
+  // Diferença entre duas fotos seguidas do mesmo período = o que aconteceu no dia anterior à foto.
+  function scDias() {
+    var L = (H && H.sc_dias) || [], R = [];
+    for (var i = 1; i < L.length; i++) {
+      var a = L[i - 1], b = L[i];
+      if (a.periodo_ini !== b.periodo_ini) continue;
+      var dA = st(b.status, 'Atendido') - st(a.status, 'Atendido'), dF = st(b.status, 'Faltou') - st(a.status, 'Faltou');
+      if (dA <= 0 && dF <= 0) continue; // fim de semana ou foto repetida
+      var dia = new Date(b.dia + 'T12:00:00'); dia.setDate(dia.getDate() - 1);
+      // o IC não atende no fim de semana: o que mudou entre sexta e segunda (baixas atrasadas) vai para o último dia útil
+      if ((dia.getDay() === 0 || dia.getDay() === 6) && R.length) {
+        R[R.length - 1].atendidos += Math.max(0, dA); R[R.length - 1].faltas += Math.max(0, dF); continue;
+      }
+      R.push({ dia: dia, atendidos: Math.max(0, dA), faltas: Math.max(0, dF) });
+    }
+    return R;
   }
 
   /* ---------- telas ---------- */
@@ -194,6 +243,9 @@
     ].filter(function (x) { return x[1] || x[0] === 'Atendidos'; }).map(function (x) {
       return barra(x[0], x[1], c.total, x[2], x[1] + ' · ' + pct(x[1], c.total));
     }).join('') : vazio(soMF() ? 'A Mais Femi começa a agendar em 04/01/2027.' : 'Sem agenda de hoje exportada do Support Clinic.');
+    if (!soMF()) scMeses().slice(-2).reverse().forEach(function (m) {
+      if (m.taxa != null) $('#taxas').insertAdjacentHTML('beforeend', barra('Falta em ' + m.mes + ' (Support Clinic)', m.taxa, 25, 'var(--bad)', pct1(m.faltas, m.atendidos + m.faltas)));
+    });
 
     var H = {};
     L.forEach(function (a) {
@@ -360,11 +412,17 @@
     $('#funSub').textContent = 'contatos dos últimos 30 dias no CRM';
     var O = soMF() ? [] : (crm.origens || []), tot = O.reduce(function (s, o) { return s + o.total; }, 0);
     var NOME = { whatsapp: 'WhatsApp', anuncio: 'Anúncio', site: 'Site', instagram: 'Instagram', indicacao: 'Indicação' };
+    var SL = {};
+    ((H && H.sc_leads) || []).forEach(function (x) {
+      var k = String(x.origem).toLowerCase(), o = SL[k] || (SL[k] = { ag: 0, comp: 0 });
+      o.ag += x.total; if (/atendid/i.test(x.status)) o.comp += x.total;
+    });
+    var desde = H && H.sc_leads_desde ? ddmm(H.sc_leads_desde) : '';
     $('#ftb').innerHTML = O.length ? O.map(function (o) {
-      var n = NOME[String(o.origem).toLowerCase()] || o.origem;
-      return '<tr><td><b>' + esc(n) + '</b></td><td>' + o.total + '</td><td>—</td><td>—</td><td>—</td><td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="width:90px;flex:none"><i style="width:' +
+      var n = NOME[String(o.origem).toLowerCase()] || o.origem, sl = SL[String(o.origem).toLowerCase()] || { ag: 0, comp: 0 };
+      return '<tr><td><b>' + esc(n) + '</b></td><td>' + o.total + '</td><td>—</td><td>' + sl.ag + '</td><td>' + sl.comp + '</td><td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="width:90px;flex:none"><i style="width:' +
         (tot ? o.total / tot * 100 : 0) + '%;background:var(--acc)"></i></div><b style="color:var(--ink)">' + pct(o.total, tot) + ' dos contatos</b></div></td></tr>';
-    }).join('') + '<tr><td colspan="6"><span class="demo">Conversaram, agendaram e compareceram por origem entram quando o CRM ligar o card à consulta do Support Clinic.</span></td></tr>' : '<tr><td colspan="6">Sem contatos no período.</td></tr>';
+    }).join('') + '<tr><td colspan="6"><span class="demo">Contatos: últimos 30 dias no CRM. Agendaram e compareceram: consultas no Support Clinic ligadas ao card' + (desde ? ' desde ' + desde : '') + '.</span></td></tr>' : '<tr><td colspan="6">Sem contatos no período.</td></tr>';
     var leads = per === 'dia' ? crm.leads_hoje : per === 'semana' ? crm.leads_7d : crm.leads_mes;
     $('#novret').innerHTML = [
       kpi('Novos contatos', soMF() ? 0 : (leads || 0), per === 'dia' ? 'hoje' : per === 'semana' ? 'últimos 7 dias' : 'no mês'),
@@ -388,7 +446,9 @@
     var h2 = $('#funil') && $('#funil').closest('.card').querySelector('h2'); if (h2) h2.textContent = 'Cards por etapa no CRM agora';
     var j = (D && D.jully) || {};
     $('#funil').innerHTML = (E.length ? E.map(function (e) { return barra(e.etapa, e.total, mx, 'var(--acc)'); }).join('') : vazio('Sem cards.')) +
-      '<p class="why">Últimos 7 dias: ' + num(j.recebidas_7d) + ' mensagens de pacientes, ' + num(j.jully_7d) + ' da Jully e ' + num(j.equipe_7d) + ' da equipe, em ' + num(j.conversas_7d) + ' conversa(s).</p>';
+      '<p class="why">Últimos 7 dias: ' + num(j.recebidas_7d) + ' mensagens de pacientes, ' + num(j.jully_7d) + ' da Jully e ' + num(j.equipe_7d) + ' da equipe, em ' + num(j.conversas_7d) + ' conversa(s).' +
+      (H && H.jully_ia && H.jully_ia.respostas_30d ? ' Em 30 dias a Jully gerou ' + num(H.jully_ia.respostas_30d) + ' respostas, em média em ' +
+        (H.jully_ia.latencia_media_ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s cada.' : '') + '</p>';
     var robo = $('#robo'); if (robo) robo.innerHTML = '<tr><td colspan="5"><span class="demo">O robô que grava o agendamento no Support Clinic ainda não está ligado. Hoje a Jully passa o pedido para o time lançar.</span></td></tr>';
     var lemb = $('#lemb'); if (lemb) lemb.innerHTML = '<div class="card" style="padding:14px;grid-column:1/-1">' + vazio('Os lembretes de 48h, 24h e 3h começam depois que os modelos forem aprovados pela Meta.') + '</div>';
   }
@@ -434,6 +494,65 @@
     $('#sis').innerHTML = S.length ? S.map(function (s) { return item(s[0], s[1], s[2], tag(s[0] === 'ok' ? 'OK' : s[0] === 'wa' ? 'Atenção' : 'Parado', s[0])); }).join('') : vazio('Sem dados.');
   }
 
+  function rFaltas() {
+    var sec = $('#v-faltas'); if (!sec) return;
+    var M = scMeses(), Dd = scDias(), ult = M[M.length - 1], ant = M[M.length - 2];
+    var g3 = sec.querySelector('.grid.g3');
+    if (g3) {
+      var c = function (l, v, w, cor) { return '<div class="card"><small class="demo">' + esc(l) + '</small><div class="big"' + (cor ? ' style="color:' + cor + '"' : '') + '>' + esc(v) + '</div><p class="why">' + esc(w) + '</p></div>'; };
+      g3.innerHTML = soMF() || !ult ? c('Mais Femi', '—', 'Começa a agendar em 04/01/2027.') :
+        (ant ? c('Falta em ' + ant.mes, pct1(ant.faltas, ant.atendidos + ant.faltas), ant.faltas + ' faltas e ' + num(ant.atendidos) + ' atendidos no Support Clinic.') : '') +
+        c('Falta em ' + ult.mes + ' (até ' + ddmm(ult.ate) + ')', pct1(ult.faltas, ult.atendidos + ult.faltas), ult.faltas + ' faltas e ' + num(ult.atendidos) + ' atendidos até agora.', 'var(--acc)') +
+        c('Cancelados e desmarcados', num(ult.cancel), 'em ' + ult.mes + ', mais ' + ult.reag + ' reagendados.');
+    }
+    var hm = $('#hm');
+    if (hm) {
+      var card = hm.closest('.card'), h2 = card.querySelector('h2'), dm = card.querySelector('.hd .demo'), why = card.querySelector('p.why');
+      if (h2) h2.textContent = 'Faltas por dia (Support Clinic)';
+      if (dm) dm.textContent = 'Desde ' + (Dd.length ? Dd[0].dia.toLocaleDateString('pt-BR').slice(0, 5) : '—') + ', pela leitura diária do robô';
+      hm.className = 'flow'; hm.style.cssText = '';
+      var mx = Math.max.apply(null, Dd.map(function (x) { return x.faltas; }).concat([1]));
+      hm.innerHTML = soMF() ? vazio('Sem dados da Mais Femi.') : Dd.length ? Dd.slice(-15).reverse().map(function (x) {
+        var t = x.atendidos + x.faltas;
+        return barra(SEM[x.dia.getDay()] + ' ' + x.dia.toLocaleDateString('pt-BR').slice(0, 5), x.faltas, mx, 'var(--bad)', x.faltas + '/' + t + ' · ' + pct(x.faltas, t));
+      }).join('') : vazio('Ainda sem leituras suficientes.');
+      var W = {};
+      Dd.forEach(function (x) { var k = x.dia.getDay(), o = W[k] || (W[k] = { a: 0, f: 0 }); o.a += x.atendidos; o.f += x.faltas; });
+      var pior = Object.keys(W).sort(function (a, b) { return W[b].f / (W[b].a + W[b].f) - W[a].f / (W[a].a + W[a].f); })[0];
+      if (why) why.textContent = pior != null ? 'Por dia da semana: ' + Object.keys(W).sort().map(function (k) { return SEM[k] + ' ' + pct(W[k].f, W[k].a + W[k].f); }).join(' · ') +
+        '. Pior dia: ' + SEM[pior] + '. Falta por faixa de horário precisa da exportação detalhada (próximo passo do robô).' : '';
+    }
+    var mo = $('#motivos'); if (mo) mo.innerHTML = vazio('O Support Clinic não guarda o motivo da falta. A Jully passa a perguntar e registrar quando os lembretes entrarem.');
+    var base = ant || ult;
+    if (base && base.taxa != null) {
+      var vol = base.atendidos + base.faltas, tx = base.taxa, mf = $('#mf'), vm = $('#vm');
+      var conta = function () {
+        var v = +vm.value || 0, m = Math.min(tx, Math.max(0, +mf.value || 0)), cc = Math.round(vol * (tx - m) / 100);
+        $('#ganho').textContent = (cc * v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }) + ' por mês';
+        $('#ganho2').textContent = cc + ' consultas recuperadas por mês, de ' + pct1(base.faltas, vol) + ' para ' + String(m).replace('.', ',') + '% de falta.';
+      };
+      mf.max = tx.toFixed(1); if (+mf.value > tx) mf.value = Math.floor(tx);
+      mf.oninput = conta; vm.oninput = conta; conta();
+      var nota = $('#ganho2') && $('#ganho2').nextElementSibling;
+      if (nota) nota.textContent = 'Base real: ' + num(vol) + ' consultas (atendidas + faltas) em ' + base.mes + ' no Support Clinic. O valor da consulta é exemplo; troque pelo valor médio do IC.';
+    }
+    var re = $('#reinc');
+    if (re) {
+      var h2r = re.closest('.card').querySelector('h2'), wr = re.closest('.card').querySelector('p.why');
+      if (h2r) h2r.textContent = 'Pacientes que vieram pelo WhatsApp';
+      if (wr) wr.textContent = 'Consultas no Support Clinic de quem conversou com a Jully' + (H && H.sc_leads_desde ? ', desde ' + ddmm(H.sc_leads_desde) : '') + '.';
+      var S = {}, tot = 0;
+      ((H && H.sc_leads) || []).forEach(function (x) { S[x.status] = (S[x.status] || 0) + x.total; tot += x.total; });
+      var cor = function (k) { return /falt/i.test(k) ? 'bad' : /atend/i.test(k) ? 'ok' : 'mu'; };
+      re.innerHTML = soMF() || !tot ? vazio('Nenhuma consulta ligada ao CRM ainda.') : Object.keys(S).sort(function (a, b) { return S[b] - S[a]; }).map(function (k) {
+        return item(cor(k), k + ': ' + S[k], pct(S[k], tot) + ' das ' + tot + ' consultas');
+      }).join('');
+    }
+    var ef = $('#eflem'); if (ef) ef.innerHTML = vazio('Os lembretes ainda não estão ligados (modelos aguardando a Meta). Quando entrarem, a falta antes e depois aparece aqui.');
+    var pm = $('#porMed'); if (pm) pm.innerHTML = '<tr><td colspan="5"><span class="demo">Falta por médico precisa da exportação detalhada do Support Clinic (próximo passo do robô). Hoje o robô guarda só o total por status.</span></td></tr>';
+    var pv = sec.querySelector('.ic-previa'); if (pv) pv.remove();
+  }
+
   function aplicaDono() {
     var w = ICP(), T = window.ICP && window.ICP.DONO;
     var tg = $('#v-dono .vh .tag');
@@ -464,7 +583,7 @@
   }
 
   function marcarPrevia() {
-    ['#v-faltas', '#v-guardiao', '#v-pos', '#v-telefone'].forEach(function (s) {
+    ['#v-guardiao', '#v-pos', '#v-telefone'].forEach(function (s) {
       var vh = $(s + ' .vh');
       if (vh && !vh.querySelector('.ic-previa')) {
         vh.insertAdjacentHTML('beforeend', '<span class="tag tg-wa ic-previa" style="align-self:flex-start">Prévia com dados fictícios</span>');
@@ -479,7 +598,7 @@
     if (!D || desenhando) return;
     desenhando = true;
     try {
-      rTopo(); rHoje(); rPend(); rPac(); rAg(); rPM(); rFun(); rJully(); rRest(); rMed(); rSis(); marcarPrevia();
+      rTopo(); rHoje(); rPend(); rPac(); rAg(); rPM(); rFun(); rJully(); rRest(); rMed(); rSis(); rFaltas(); marcarPrevia();
       if (aplicaDono() && window.ICP && window.ICP.rDono) window.ICP.rDono();
       posDono();
     } catch (e) {
@@ -511,11 +630,13 @@
         sb.rpc('ic_painel_dono', { p_inicio: iso, p_fim: iso }),
         sb.rpc('ic_painel_dono', { p_inicio: dataISO(d7), p_fim: iso }),
         sb.rpc('ic_painel_dono', {}),
-        sb.rpc('ic_painel_dono', { p_inicio: dataISO(d30), p_fim: iso })
+        sb.rpc('ic_painel_dono', { p_inicio: dataISO(d30), p_fim: iso }),
+        sb.rpc('ic_sistema_historico')
       ]);
       if (r[0].error) throw r[0].error;
       D = r[0].data;
       P = r[1].error ? null : r[1].data;
+      H = r[6].error ? null : r[6].data;
       DONO = (r[2].error || r[3].error || r[4].error || r[5].error) ? false : { dia: r[2].data, semana: r[3].data, mes: r[4].data, d30: r[5].data };
       ligarEventos();
       if (window.ICP && window.ICP.renderAll) window.ICP.renderAll(); else window.icReal();
