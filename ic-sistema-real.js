@@ -136,14 +136,29 @@
         mn == null ? 'Nunca deu sinal' : 'Último sinal ' + haQuanto(mn) + (m.versao ? ' · versão ' + m.versao : '')]);
     });
     var NOMES = { support_clinic: 'Login no Support Clinic', porto: 'Login no portal da Porto', amil: 'Login no portal da Amil' };
-    ((P && P.acessos) || []).forEach(function (a) {
-      L.push([a.ok ? 'ok' : 'bad', NOMES[a.sistema] || ('Login: ' + a.sistema),
-        (a.ok ? 'Último login OK' : 'Último login recusado (' + String(a.motivo || '').replace(/_/g, ' ') + ')') + ' · ' + a.quando]);
+    // Resultado real do login vem da sessão que a máquina informa (SQL 75). ic_maquina_acessos
+    // só registra a entrega da senha pelo cofre: serve apenas quando ainda não há sessão.
+    var SES = (P && P.sessoes) || [], comSessao = {};
+    SES.forEach(function (x) {
+      var e = String(x.estado || '');
+      var cor = e === 'logado' ? 'ok' : (/precisa|recus|bloque|erro/i.test(e) ? 'bad' : 'wa');
+      var txt = e === 'logado' ? 'Logado' : (cor === 'bad' ? 'Login recusado pelo portal' : 'Situação: ' + e.replace(/_/g, ' '));
+      if (x.detalhe && cor !== 'ok') txt += ' (' + x.detalhe + ')';
+      comSessao[x.sistema] = true;
+      L.push([cor, NOMES[x.sistema] || ('Login: ' + x.sistema), txt + (x.quando ? ' · conferido ' + x.quando : '')]);
     });
-    var em = exportacaoMin(), h = agoraSP().getHours();
-    var janela = agoraSP().getDay() !== 0 && h >= 6 && h < 19;
-    L.push([em == null ? 'bad' : (janela && em > 60 ? 'wa' : 'ok'), 'Agenda do Support Clinic',
-      em == null ? 'Sem exportação para hoje' : 'Última atualização ' + haQuanto(em) + (janela && em > 60 ? ' · deveria atualizar a cada 20 min' : '')]);
+    ((P && P.acessos) || []).forEach(function (a) {
+      if (comSessao[a.sistema]) return;
+      L.push([a.ok ? 'wa' : 'bad', NOMES[a.sistema] || ('Login: ' + a.sistema),
+        (a.ok ? 'Senha entregue pelo cofre, sem confirmação do portal' : 'Senha não entregue (' + String(a.motivo || '').replace(/_/g, ' ') + ')') + ' · ' + a.quando]);
+    });
+    var em = exportacaoMin(), agSP = agoraSP(), h = agSP.getHours();
+    var dia = agSP.getDay() !== 0, janela = dia && h >= 6 && h < 19;
+    // Depois das 19h: se a última atualização foi antes das 18h, a agenda parou durante o dia.
+    var minAte19 = (h - 19) * 60 + agSP.getMinutes();
+    var parou = dia && em != null && (janela ? em > 60 : (h >= 19 && em - minAte19 > 60));
+    L.push([em == null ? 'bad' : (parou ? 'wa' : 'ok'), 'Agenda do Support Clinic',
+      em == null ? 'Sem exportação para hoje' : 'Última atualização ' + haQuanto(em) + (parou ? ' · parou durante o dia (deveria atualizar a cada 20 min até 19h); os status de hoje estão congelados' : '')]);
     (op.totens || []).forEach(function (t) {
       var mn = minDesde(t.ultimo_sinal);
       L.push([mn != null && mn <= 10 ? 'ok' : 'wa', (t.tipo === 'tablet' ? 'Tablet · ' : 'Totem · ') + t.nome,
@@ -562,9 +577,9 @@
     var a = R.atual, cfg = R.config || {}, crm = (D && D.crm) || {}, j = (D && D.jully) || {};
     T.valor = cfg.valor_consulta || 500; T.min = cfg.minutos_conversa || 10;
     T.metaCons = cfg.meta_consultas_mes || 20; T.metaConv = cfg.meta_conversao_pct || 20;
-    T.leads = Math.max(1, a.leads || 0); T.resp = a.respondidos || 0; T.fora = a.fora_horario || 0;
+    T.leads = Math.max(1, a.leads || 0); T.leadsReal = a.leads || 0; T.resp = a.respondidos || 0; T.fora = a.fora_horario || 0;
     T.conf = a.confirmadas || 0; T.ped = a.pedidos || 0; T.abertos = R.abertos_agora || 0;
-    T.msgs = a.mensagens_jully || 0; T.conv = a.conversas_jully || 0; T.respSeg = a.primeira_resposta_seg || 0;
+    T.msgs = a.mensagens_jully || 0; T.conv = a.conversas_jully || 0; T.respSeg = a.primeira_resposta_seg == null ? null : Math.round(Number(a.primeira_resposta_seg));
     T.esp = crm.aguardando_agendamento || 0; T.espDias = 0;
     T.agenda = Math.max(1, a.agenda_total || 0); T.faltas = a.faltas || 0; T.canc = a.cancelamentos || 0;
     T.recl = a.reclamacoes || 0; T.urg = a.urgencias || 0; T.abertasEq = j.passagens_abertas || 0;

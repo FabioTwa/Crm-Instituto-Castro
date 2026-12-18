@@ -34,6 +34,23 @@
     liberado: ['Liberado', 'g'], em_consulta: ['Em consulta', 'b']
   };
   function st(p) { return p.checkin ? p.checkin.status : 'nao'; }
+  // Sem check-in pelo totem/recepção, mostra o status do Support Clinic (SQL 76), quando houver.
+  var SC = {
+    sc_atendimento: ['Em atendimento (Support Clinic)', 'b'], sc_espera: ['Na sala de espera (Support Clinic)', 'b'],
+    sc_atendido: ['Atendido (Support Clinic)', 'g'], sc_atrasado: ['Atrasado', 'a']
+  };
+  function sc(p) {
+    if (p.checkin) return null;
+    var ss = (p.consultas || []).map(function (c) { return String(c.status_sc || '').toLowerCase(); });
+    if (ss.some(function (x) { return x.indexOf('em atendimento') >= 0; })) return 'sc_atendimento';
+    if (ss.some(function (x) { return x.indexOf('espera') >= 0; })) return 'sc_espera';
+    if (ss.length && ss.every(function (x) { return x.indexOf('atendido') >= 0; })) return 'sc_atendido';
+    if (ss.some(function (x) { return x.indexOf('atrasad') >= 0; })) return 'sc_atrasado';
+    if (ss.some(function (x) { return x.indexOf('atendido') >= 0; })) return 'sc_atendimento';
+    return null;
+  }
+  function rotulo(p) { var k = sc(p); return k ? SC[k] : ST[st(p)]; }
+  function chegou(p) { var k = sc(p); return st(p) !== 'nao' || (k && k !== 'sc_atrasado'); }
 
   function telaLogin(msg) {
     document.body.innerHTML = '<div class="cfg"><img class="logo-cfg" src="/totem-app/logo-instituto-castro.svg" alt="Instituto Castro"><h1>Recepção · login</h1><p>Use o usuário do CRM. O login fica salvo neste tablet.</p>' +
@@ -78,7 +95,7 @@
   }
 
   function linha(p) {
-    var s = ST[st(p)];
+    var s = rotulo(p);
     return '<button class="rw ' + (R.sel === p.chave ? 'sel' : '') + '" data-p="' + esc(p.chave) + '">' +
       '<b>' + esc(curto(p.nome)) + (p.consultas.length > 1 ? '<small>' + p.consultas.length + ' consultas hoje</small>' : '') + '</b>' +
       '<span class="h">' + hfmt(p.consultas[0].hora) + '</span>' +
@@ -91,7 +108,7 @@
     if (!D) { $('#rl').innerHTML = '<p class="empty">Carregando…</p>'; return; }
     faixas();
     var ps = D.pacientes || [];
-    var ch = ps.filter(function (p) { return st(p) !== 'nao'; }).length;
+    var ch = ps.filter(chegou).length;
     var tk = ps.filter(function (p) { return st(p) === 'token_pendente'; }).length;
     var av = (D.avisos || []).length;
     $('#rinfo').textContent = 'Recepção · ' + ch + ' de ' + ps.length + ' chegaram · agenda de ' + (D.agenda_de ? new Date(D.agenda_de).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca');
@@ -100,7 +117,7 @@
     $('#rtit').textContent = T.filter(function (t) { return t[0] === R.tab; })[0][1];
     var h = '';
     if (R.tab === 'cheg') {
-      var l = ps.filter(function (p) { return st(p) !== 'nao'; }).concat(ps.filter(function (p) { return st(p) === 'nao'; }));
+      var l = ps.filter(chegou).concat(ps.filter(function (p) { return !chegou(p); }));
       h = l.length ? cab + l.map(linha).join('') : '<p class="empty">Nenhum paciente na agenda de hoje.</p>';
     } else if (R.tab === 'tok') {
       var t2 = ps.filter(function (p) { return st(p) === 'token_pendente'; });
@@ -128,7 +145,7 @@
     if (!p) { s.classList.remove('on'); s.innerHTML = ''; return; }
     s.classList.add('on');
     var est = st(p);
-    var h = '<button class="x" data-x="1" aria-label="Fechar">×</button><p class="tk" style="font-size:12px">' + esc(p.convenio || '') + ' · ' + ST[est][0] + '</p>' +
+    var h = '<button class="x" data-x="1" aria-label="Fechar">×</button><p class="tk" style="font-size:12px">' + esc(p.convenio || '') + ' · ' + rotulo(p)[0] + '</p>' +
       '<h3>' + esc(p.nome) + '</h3><p>' + p.consultas.map(function (c) { return hfmt(c.hora) + ' · ' + esc(c.especialidade || 'Consulta') + (c.profissional ? ' (' + esc(c.profissional) + ')' : ''); }).join('<br>') + '</p>' +
       '<p>Telefone: ' + esc(p.telefone || '—') + (p.checkin ? '<br>Check-in ' + (p.checkin.via === 'totem' ? 'no totem' : 'na recepção') + ' às ' + hm(p.checkin.feito_em) + (p.checkin.offline ? ' (sem internet)' : '') : '') + '</p>';
     if (R.modo === 'cad') {
