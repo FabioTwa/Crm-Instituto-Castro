@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 
-  var VERSAO = '1.0.0';
+  var VERSAO = '1.0.1';
   var $ = function (s) { return document.querySelector(s); };
   var esc = function (s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -297,7 +297,7 @@
   window.addEventListener('unhandledrejection', function (e) { registrarErro(e.reason); });
 
   // ---------------- relógio e ciclos ----------------
-  var tick = 0;
+  var tick = 0, ultSinal = Date.now(), ultFila = Date.now(), ultAgenda = Date.now();
   function relogio() {
     var d = new Date();
     $('#thora').textContent = agoraHM();
@@ -307,9 +307,13 @@
     if (AG && AG.dia !== hojeSP()) { AG = null; feitosHoje = {}; gravar('agenda', null); gravar('feitos', null); baixarAgenda(); }
     // reinício diário às 3h
     if (d.getHours() === 3 && d.getMinutes() === 0 && S.t === 'inicio') recarregar('reinício diário');
-    if (tick % 60 === 0) sinal();
-    if (tick % 15 === 0) enviarFila();
-    if (tick % 180 === 0) baixarAgenda();
+    // Ciclos pelo relógio real, não pela contagem de segundos: com a aba em segundo plano
+    // ou a tela apagada o navegador atrasa o setInterval (até 1 vez por minuto) e o
+    // sinal deixava de sair, e a recepção mostrava o totem como sem conexão.
+    var agora = Date.now();
+    if (agora - ultSinal >= 60000) { ultSinal = agora; sinal(); }
+    if (agora - ultFila >= 15000) { ultFila = agora; enviarFila(); }
+    if (agora - ultAgenda >= 180000) { ultAgenda = agora; baixarAgenda(); }
     if (S.t === 'inicio' || S.buscando) return;
     idle++;
     if (AUTO[S.t]) { if (idle >= AUTO[S.t]) { S = novoS(); rt(); } return; }
@@ -393,6 +397,10 @@
     await carregarLocal();
     rt();
     setInterval(relogio, 1000);
+    // Voltou para a frente (tela acendeu, aba reaberta): avisa na hora que está vivo.
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { ultSinal = Date.now(); sinal(); enviarFila(); }
+    });
     relogio();
     await baixarAgenda();
     sinal();
