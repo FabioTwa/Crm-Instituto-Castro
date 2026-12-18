@@ -10,8 +10,9 @@
 //   - Sinal de vida a cada minuto (versão, fila, agenda, último erro).
 //   - Recupera sozinho: erro repetido recarrega a página; às 3h recarrega todo dia;
 //     no fim do dia a agenda guardada é apagada.
-// Configuração (uma vez por aparelho): /totem-app#configurar, com a senha do
-// aparelho criada por public.ic_totem_aparelho_definir (SQL 65).
+// Ativação (uma vez por aparelho, só a equipe de implantação, SQL 70): a tela
+// "Ativar este totem" aparece sozinha enquanto o aparelho não tem senha, ou se o
+// servidor recusar a senha (aparelho trocado/desligado). /totem-app#configurar reabre.
 (function () {
   'use strict';
 
@@ -99,7 +100,7 @@
     }).then(function (r) {
       clearTimeout(t);
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (r.status === 401) { marcarRede(true); throw new Error('nao_autorizado'); }
+        if (r.status === 401) { marcarRede(true); desativado(); throw new Error('nao_autorizado'); }
         if (!r.ok) throw new Error(j.erro || ('http_' + r.status));
         marcarRede(true);
         return j;
@@ -316,31 +317,76 @@
     if (idle >= 45) { S = novoS(); rt(); }
   }
 
-  // ---------------- configuração (uma vez por aparelho) ----------------
+  // ---------------- ativação (uma vez por aparelho, só a nossa equipe) ----------------
+  // Quem ativa entra com o usuário do CRM; o banco só aceita quem está em
+  // public.ic_totem_equipe (SQL 70). O totem recebe a senha do aparelho, guarda só
+  // ela e sai do login na hora: o login da pessoa nunca fica salvo no totem.
+  // A tela só volta se o servidor recusar a senha do aparelho (trocada/desligada).
+  var SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js';
+  var ativando = false;
+  function carregarSupabase() {
+    if (window.supabase && window.supabase.createClient) return Promise.resolve();
+    return new Promise(function (ok, erro) {
+      var s = document.createElement('script');
+      s.src = SUPABASE_JS; s.onload = function () { ok(); }; s.onerror = function () { erro(new Error('sem_rede')); };
+      document.head.appendChild(s);
+    });
+  }
+  function desativado() {
+    if (ativando) return;
+    try { localStorage.removeItem(CFG_KEY); } catch (e) { /* segue */ }
+    location.replace('/totem-app#desconectado');
+    location.reload();
+  }
   function telaConfig(msg) {
-    document.body.innerHTML = '<div class="cfg"><h1>Configurar este totem</h1>' +
-      '<p>Cole a senha do aparelho (gerada pelo administrador). Ela fica guardada só neste aparelho.</p>' +
-      '<input id="cs" type="password" autocomplete="off" placeholder="Senha do aparelho">' +
-      '<input id="ca" type="text" autocomplete="off" placeholder="Andar (ex.: 2º andar)" value="' + esc((CFG && CFG.andar) || '2º andar') + '">' +
+    ativando = true;
+    var aviso = location.hash === '#desconectado' ? '<p class="e">Este totem foi desconectado. Peça para a equipe ativar de novo.</p>' : '';
+    document.body.innerHTML = '<div class="cfg"><h1>Ativar este totem</h1>' +
+      '<p>Acesso restrito à equipe de implantação. Entre com o seu usuário do sistema; o login não fica salvo neste aparelho.</p>' + aviso +
+      '<input id="ce" type="email" autocomplete="off" placeholder="E-mail">' +
+      '<input id="cs" type="password" autocomplete="off" placeholder="Senha">' +
+      '<input id="cn" type="text" autocomplete="off" maxlength="60" placeholder="Nome do totem (ex.: Totem 2º andar)" value="' + esc((CFG && CFG.nome) || '') + '">' +
+      '<input id="ca" type="text" autocomplete="off" maxlength="30" placeholder="Andar (ex.: 2º andar)" value="' + esc((CFG && CFG.andar) || '2º andar') + '">' +
       (msg ? '<p class="e">' + esc(msg) + '</p>' : '') +
-      '<button class="bt" id="cok">Salvar e testar</button></div>';
-    document.getElementById('cok').onclick = async function () {
-      var senha = document.getElementById('cs').value.trim();
+      '<button class="bt" id="cok">Ativar</button></div>';
+    var bt = document.getElementById('cok');
+    bt.onclick = async function () {
+      var email = document.getElementById('ce').value.trim();
+      var senhaUsuario = document.getElementById('cs').value;
+      var nome = document.getElementById('cn').value.trim();
+      var andar = document.getElementById('ca').value.trim() || '2º andar';
+      if (!email || !senhaUsuario || !nome) return telaConfig('Preencha e-mail, senha e nome do totem.');
       var url = urlFuncao();
-      if (!url) return telaConfig('A configuração do sistema não carregou. Conecte à internet e tente de novo.');
-      CFG = { url: url, senha: senha, andar: document.getElementById('ca').value.trim() || '2º andar' };
+      var c = window.IC_CONFIG || {};
+      if (!url || !c.SUPABASE_ANON_KEY) return telaConfig('A configuração do sistema não carregou. Conecte à internet e tente de novo.');
+      bt.disabled = true; bt.textContent = 'Ativando…';
+      var sb;
       try {
+        await carregarSupabase();
+        sb = window.supabase.createClient(c.SUPABASE_URL, c.SUPABASE_ANON_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+        });
+        var l = await sb.auth.signInWithPassword({ email: email, password: senhaUsuario });
+        if (l.error) return telaConfig('Não foi possível entrar. Confira e-mail e senha.');
+        var r = await sb.rpc('ic_totem_ativar', { p_nome: nome });
+        if (r.error) {
+          return telaConfig(r.error.code === '42501' ? 'Este usuário não tem permissão para ativar totens.' : 'Não foi possível ativar agora. Tente de novo.');
+        }
+        CFG = { url: url, senha: String(r.data || ''), andar: andar, nome: nome };
         await chamar({ acao: 'sinal', versao: VERSAO, fila: 0 });
         localStorage.setItem(CFG_KEY, JSON.stringify(CFG));
+        ativando = false;
         location.replace('/totem-app');
       } catch (e) {
-        telaConfig(String(e.message) === 'nao_autorizado' ? 'Senha não aceita.' : 'Sem conexão com o servidor. Tente de novo.');
+        telaConfig(String(e && e.message) === 'nao_autorizado' ? 'O servidor não aceitou a ativação. Tente de novo.' : 'Sem conexão com o servidor. Tente de novo.');
+      } finally {
+        if (sb) sb.auth.signOut({ scope: 'local' }).catch(function () {});
       }
     };
   }
 
   async function iniciar() {
-    if (!CFG || !CFG.senha || location.hash === '#configurar') return telaConfig();
+    if (!CFG || !CFG.senha || location.hash === '#configurar' || location.hash === '#desconectado') return telaConfig();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/totem-sw.js', { scope: '/totem-app' }).catch(function () {});
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
     await abrirDB();

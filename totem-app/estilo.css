@@ -93,11 +93,6 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 @media(max-width:820px){.rw,.hd{grid-template-columns:minmax(0,1fr) 60px}.rw span.e,.rw span.c,.hd span:nth-child(n+3){display:none}.rw .pl{grid-column:1/-1;justify-self:start}
 .body{position:relative}.side{position:absolute;inset:0;width:100%}}
 @media(prefers-reduced-motion:reduce){.rw.nw{animation:none}.bt:active{transform:none}}
-</style>
-</head>
-<body>
-<!-- ================= TOTEM ================= -->
-<main class="app" id="totem" aria-label="Totem">
 /* ---------- extras do sistema real ---------- */
 .cfg{max-width:520px;margin:8vh auto;padding:0 20px;display:flex;flex-direction:column;gap:16px}
 .cfg h1{margin:0;font-size:28px}.cfg p{margin:0;color:var(--mut)}
