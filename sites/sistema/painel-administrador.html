@@ -10,6 +10,7 @@
 <script src="/config.js"></script>
 <script src="/ic-sistema-login.js"></script>
 <script defer src="/ic-sistema-usuarios.js"></script>
+<script defer src="/ic-sistema-real.js"></script>
 <title>Central de Atendimento · Painel</title>
 <meta name="claude:search" content="Prévia navegável do painel do administrador de uma central de atendimento de clínica. Mostra o dia em tempo real, pendências e urgências, agenda de vários médicos, médicos por unidade, agendamentos feitos por uma assistente virtual no WhatsApp, faltas por faixa de horário, recepção e totens, pós-consulta, robôs e um assistente que responde perguntas sobre os dados. Visual branco e azul petróleo com menu lateral escuro, como um sistema de gestão (dashboard) pronto.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -857,7 +858,8 @@ function dnGraf(){if(!$('#v-dono').classList.contains('on')||marca=='MF')return;
 addEventListener('hashchange',()=>setTimeout(dnGraf,0));
 {let w=innerWidth,t;addEventListener('resize',()=>{if(innerWidth==w)return;w=innerWidth;clearTimeout(t);t=setTimeout(dnGraf,150)})}
 
-function renderAll(){salvar();rGU();rDono();rHoje();rPend();rAg();rMed();rJully();rFal();rRest();rPac();rPM();rFun();rFal2()}
+function renderAll(){salvar();rGU();rDono();rHoje();rPend();rAg();rMed();rJully();rFal();rRest();rPac();rPM();rFun();rFal2();if(window.icReal)window.icReal()}
+window.ICP={get per(){return per},get marca(){return marca},DONO,renderAll,rDono};
 renderAll();rEsp();show();
 }
 </script>

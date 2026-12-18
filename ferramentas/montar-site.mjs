@@ -40,7 +40,7 @@ const SITES = {
     },
     sistema: {
         // Igual ao painel do administrador (ic-painel-admin.vercel.app), com login salvo no aparelho.
-        arquivos: ['favicon.ico', 'ic-sistema-login.js', 'ic-sistema-usuarios.js'],
+        arquivos: ['favicon.ico', 'ic-sistema-login.js', 'ic-sistema-usuarios.js', 'ic-sistema-real.js'],
         pastas: [],
         indice: 'sites/sistema/painel-administrador.html',
     },
