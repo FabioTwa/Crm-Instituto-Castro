@@ -50,7 +50,14 @@
   async function atualizar() {
     var r = await sb.rpc('ic_totem_recepcao_dia');
     if (r.error) {
-      if (r.error.code === '42501') return telaLogin();
+      if (r.error.code === '42501') {
+        // Sem login ou sem acesso à recepção (SQL 72): volta ao login explicando.
+        if (/recep/i.test(r.error.message || '')) {
+          await sb.auth.signOut({ scope: 'local' }).catch(function () {});
+          return telaLogin('Este usuário não tem acesso à recepção. Fale com o administrador.');
+        }
+        return telaLogin();
+      }
       if (!semRedeDesde) semRedeDesde = new Date().toISOString();
       if (!D) { try { D = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) { D = null; } }
     } else {
@@ -178,6 +185,15 @@
       var r = await rpc('ic_totem_recepcao_ajustar', { p_chave: R.sel, p_cpf: cpf || null, p_telefone: tel || null });
       if (r) { R.modo = null; R.cpfVisto = null; atualizar(); }
     }
+  });
+
+  // Sair: tira o login salvo neste tablet e volta à tela de login.
+  var btSair = $('#rsair');
+  if (btSair) btSair.addEventListener('click', async function () {
+    if (!window.confirm('Sair da recepção neste tablet? Vai ser preciso entrar de novo com e-mail e senha.')) return;
+    await sb.auth.signOut({ scope: 'local' }).catch(function () {});
+    try { localStorage.removeItem(CACHE); } catch (e) { /* sem acesso */ }
+    location.reload();
   });
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/totem-sw.js', { scope: '/totem-app' }).catch(function () {});
