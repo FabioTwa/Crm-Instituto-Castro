@@ -2,7 +2,7 @@
 // Guarda as telas no aparelho para abrirem SEM internet. Chamadas ao servidor
 // (Supabase) nunca passam pelo cache: os dados ficam no IndexedDB do app.
 // Fica na raiz do site para cobrir /totem-app (o site usa URLs sem barra no fim).
-const VERSAO = 'ic-totem-v3';
+const VERSAO = 'ic-totem-v4';
 const TELAS = [
   '/totem-app',
   '/totem-app/recepcao',
