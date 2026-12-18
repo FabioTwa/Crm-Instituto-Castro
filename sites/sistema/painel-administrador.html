@@ -836,15 +836,16 @@ function rDono(){
  $('#dn-why').textContent=`${D.abertos} pacientes conversaram com a Jully e ainda não marcaram. Cada um é uma consulta possível.`;
  $('#dn-conf').innerHTML=`${D.conf}<small>consultas</small>`;$('#dn-confrs').textContent='= '+brl(D.conf*D.valor);
  $('#dn-fora').innerHTML=`${D.fora}<small>pacientes</small>`;$('#dn-forapct').textContent=pctf(D.fora/D.leads*100)+' do total';
- const M=[['Pacientes respondidos',pctf(respP),'meta 100%',respP,'var(--acc)',`Falta ${D.leads-D.resp} para bater a meta`,0],
-  ['Primeira resposta',D.respSeg+' s','meta até 60 s',100,'var(--ok)',`Meta batida: ${60-D.respSeg} s mais rápido que o limite`,0],
+ const semLeads=D.leadsReal===0,semResp=D.respSeg==null||semLeads;
+ const M=[['Pacientes respondidos',semLeads?'—':pctf(respP),'meta 100%',semLeads?0:respP,'var(--acc)',semLeads?'Sem pacientes novos no período':(D.resp>=D.leads?'Meta batida: todos receberam resposta':`Falta ${D.leads-D.resp} para bater a meta`),0],
+  ['Primeira resposta',semResp?'—':D.respSeg+' s','meta até 60 s',semResp?0:100,D.respSeg>60?'var(--bad)':'var(--ok)',semResp?'Sem pacientes novos no período':(D.respSeg<=60?`Meta batida: ${60-D.respSeg} s mais rápido que o limite`:'Acima do limite de 60 s'),0],
   ['Conversão em consulta',pctf(conv,1),'meta '+D.metaConv+'%',conv/D.metaConv*100,'var(--acc2)',`Faltam ${Math.ceil(D.metaConv/100*D.leads)-D.conf} consultas para chegar em ${D.metaConv}%`,1],
   ['Consultas no período',D.conf,'meta '+D.metaCons,D.conf/D.metaCons*100,'#E3A800',`Faltam ${D.metaCons-D.conf} consultas para a meta`,1]];
  $('#dn-metas').innerHTML=M.map(m=>`<div class="dn-card"><div class="dn-l" style="color:var(--ink)">${m[0]}${m[6]?' <span class="dn-ex">exemplo</span>':''}</div><div class="dn-mt"><b>${m[1]}</b><small>${m[2]}</small></div><div class="bar" style="height:10px;margin:10px 0 8px"><i style="width:${Math.min(100,m[3])}%;background:${m[4]}"></i></div><div class="dn-f" style="margin:0">${m[5]}</div></div>`).join('');
  $('#dn-leads').textContent=D.leads+' pacientes';
  $('#dn-funil').innerHTML=[['Chegaram',D.leads,'var(--ink)'],['Receberam resposta',D.resp,'var(--acc)'],['Pediram consulta',D.ped,'var(--acc2)'],['Consulta confirmada',D.conf,'#7FB35A']].map(([l,v,c])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/D.leads*100}%;background:${c}"></i></div><b>${v}</b></div>`).join('');
  $('#dn-convp').textContent=pctf(conv,1);
- $('#dn-resp').innerHTML=`${D.respSeg}<small>segundos</small>`;
+ $('#dn-resp').innerHTML=semResp?'—':`${D.respSeg}<small>segundos</small>`;
  $('#dn-horas').innerHTML=`${(D.conv*D.min/60).toLocaleString('pt-BR',{maximumFractionDigits:1})}<small>horas</small>`;
  $('#dn-msgs').textContent=`${D.msgs.toLocaleString('pt-BR')} mensagens da Jully em ${D.conv} conversas`;
  const sem=dnSem(3),mx=Math.max(...sem.map(x=>x[1]),1);
