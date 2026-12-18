@@ -25,7 +25,7 @@ const SITES = {
     crm: {
         arquivos: ['index.html', 'favicon.ico', 'encaixes.js', 'encaixes-depois.js', 'ic-extensoes.js', 'ic-validacao.js', 'ic-menu.js', 'ic-barra.js', 'ic-painel.js', 'ic-previas.js',
             // Prévias do novo sistema (dados fictícios), páginas próprias: /gestao (e /gestao/<tela>) e /totem.
-            'gestao.html', 'totem.html', 'ic-guarda.js',
+            'gestao.html', 'totem.html', 'ic-guarda.js', 'ic-gestao-real.js',
             // Totem e tablet da recepção de verdade (SQL 65 + função ic-totem): /totem-app e /totem-app/recepcao.
             'totem-sw.js'],
         pastas: ['assets', 'totem-app'],
@@ -38,7 +38,7 @@ const SITES = {
         indice: 'sites/totem/index.html',
     },
     sistema: {
-        arquivos: ['favicon.ico', 'totem-sw.js', 'gestao.html', 'ic-guarda.js',
+        arquivos: ['favicon.ico', 'totem-sw.js', 'gestao.html', 'ic-guarda.js', 'ic-gestao-real.js',
             'totem-app/recepcao.html', 'totem-app/recepcao.js', 'totem-app/estilo.css', 'totem-app/logo-instituto-castro.svg'],
         pastas: ['assets'],
         indice: 'sites/sistema/index.html',
