@@ -173,7 +173,7 @@
   var idle = 0;
   var V = {
     inicio: function () {
-      return '<div class="mid ctr"><p class="tk">Instituto Castro · Mais Femi</p><h1>Bem-vindo(a)!</h1><p>Faça seu check-in em poucos toques.</p></div>' +
+      return '<div class="mid ctr"><img class="logo" src="/totem-app/logo-instituto-castro.svg" alt="Instituto Castro"><h1>Bem-vindo(a)!</h1><p>Faça seu check-in em poucos toques.</p></div>' +
         '<div style="display:flex;flex-direction:column;gap:14px"><button class="bt" data-a="cpf">Fazer check-in</button><button class="bt gh" data-a="sem">Não tenho horário marcado</button></div>';
     },
     cpf: function () {
@@ -341,7 +341,7 @@
   function telaConfig(msg) {
     ativando = true;
     var aviso = location.hash === '#desconectado' ? '<p class="e">Este totem foi desconectado. Peça para a equipe ativar de novo.</p>' : '';
-    document.body.innerHTML = '<div class="cfg"><h1>Ativar este totem</h1>' +
+    document.body.innerHTML = '<div class="cfg"><img class="logo-cfg" src="/totem-app/logo-instituto-castro.svg" alt="Instituto Castro"><h1>Ativar este totem</h1>' +
       '<p>Acesso restrito à equipe de implantação. Entre com o seu usuário do sistema; o login não fica salvo neste aparelho.</p>' + aviso +
       '<input id="ce" type="email" autocomplete="off" placeholder="E-mail">' +
       '<input id="cs" type="password" autocomplete="off" placeholder="Senha">' +

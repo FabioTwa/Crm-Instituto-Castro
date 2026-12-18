@@ -36,7 +36,7 @@
   function st(p) { return p.checkin ? p.checkin.status : 'nao'; }
 
   function telaLogin(msg) {
-    document.body.innerHTML = '<div class="cfg"><h1>Recepção · login</h1><p>Use o usuário do CRM. O login fica salvo neste tablet.</p>' +
+    document.body.innerHTML = '<div class="cfg"><img class="logo-cfg" src="/totem-app/logo-instituto-castro.svg" alt="Instituto Castro"><h1>Recepção · login</h1><p>Use o usuário do CRM. O login fica salvo neste tablet.</p>' +
       '<input id="le" type="email" autocomplete="username" placeholder="E-mail">' +
       '<input id="ls" type="password" autocomplete="current-password" placeholder="Senha">' +
       (msg ? '<p class="e">' + esc(msg) + '</p>' : '') + '<button class="bt" id="lok">Entrar</button></div>';

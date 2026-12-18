@@ -95,6 +95,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 @media(prefers-reduced-motion:reduce){.rw.nw{animation:none}.bt:active{transform:none}}
 /* ---------- extras do sistema real ---------- */
 .cfg{max-width:520px;margin:8vh auto;padding:0 20px;display:flex;flex-direction:column;gap:16px}
+.logo{display:block;width:min(72%,380px);height:auto;margin:0 auto 18px}
+.logo-cfg{display:block;width:180px;height:auto;margin:0 0 8px}
+.bh .logo-bh{height:40px;width:auto}
+.bh .logo-bh + h1{flex:1}
 .cfg h1{margin:0;font-size:28px}.cfg p{margin:0;color:var(--mut)}
 .cfg input{width:100%;min-height:52px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);font:17px Inter,sans-serif}
 .cfg .e{color:var(--redk);font-weight:600}
