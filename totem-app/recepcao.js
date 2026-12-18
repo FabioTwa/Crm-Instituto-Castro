@@ -205,5 +205,7 @@
     }
     atualizar();
     setInterval(atualizar, 20000);
+    // Tablet voltou da tela apagada: atualiza na hora, sem esperar o próximo ciclo.
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) atualizar(); });
   }).catch(function () { atualizar(); });
 })();
