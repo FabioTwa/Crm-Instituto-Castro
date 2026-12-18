@@ -1,6 +1,6 @@
 // Monta a pasta publicada na Vercel (site/) só com o que o navegador precisa.
 // Roda no build da Vercel (vercel.json -> buildCommand). Também roda local:
-//   IC_SITE=crm|totem|sistema SUPABASE_URL=... SUPABASE_ANON_KEY=... node ferramentas/montar-site.mjs
+//   IC_SITE=crm|totem|sistema|recepcao SUPABASE_URL=... SUPABASE_ANON_KEY=... node ferramentas/montar-site.mjs
 //
 // Por que existe:
 //   1. config.js não vai para o git. Aqui ele é gerado a partir das variáveis de
@@ -16,11 +16,12 @@ import { fileURLToPath } from 'node:url';
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const destino = path.join(raiz, 'site');
 
-// Três sites saem deste mesmo repositório, cada um num projeto próprio da Vercel,
+// Quatro sites saem deste mesmo repositório, cada um num projeto próprio da Vercel,
 // escolhido pela variável IC_SITE do projeto:
-//   crm     (padrão) crm.institutocastro.com.br: o CRM e as prévias de sempre;
-//   totem   só o aplicativo do totem (ativação só pela nossa equipe, SQL 70);
-//   sistema sistema interno do IC: entrada com login salvo, recepção e gestão.
+//   crm      (padrão) crm.institutocastro.com.br: o CRM e as prévias de sempre;
+//   totem    só o aplicativo do totem (ativação só pela nossa equipe, SQL 70);
+//   sistema  sistema interno: painel do administrador da Central, com login salvo;
+//   recepcao tablet da recepção (check-in, token do convênio, avisos).
 const SITES = {
     crm: {
         arquivos: ['index.html', 'favicon.ico', 'encaixes.js', 'encaixes-depois.js', 'ic-extensoes.js', 'ic-validacao.js', 'ic-menu.js', 'ic-barra.js', 'ic-painel.js', 'ic-previas.js',
@@ -38,10 +39,18 @@ const SITES = {
         indice: 'sites/totem/index.html',
     },
     sistema: {
-        arquivos: ['favicon.ico', 'totem-sw.js', 'gestao.html', 'ic-guarda.js', 'ic-gestao-real.js',
-            'totem-app/recepcao.html', 'totem-app/recepcao.js', 'totem-app/estilo.css', 'totem-app/logo-instituto-castro.svg'],
-        pastas: ['assets'],
-        indice: 'sites/sistema/index.html',
+        // Igual ao painel do administrador (ic-painel-admin.vercel.app), com login salvo no aparelho.
+        arquivos: ['favicon.ico', 'ic-sistema-login.js'],
+        pastas: [],
+        indice: 'sites/sistema/painel-administrador.html',
+    },
+    recepcao: {
+        // Tablet da recepção: chegadas do dia, check-in, token do convênio e avisos (login do CRM).
+        arquivos: ['favicon.ico', 'totem-sw.js',
+            'totem-app/recepcao.html', 'totem-app/recepcao.js', 'totem-app/estilo.css', 'totem-app/manifest.webmanifest', 'totem-app/logo-instituto-castro.svg'],
+        pastas: [],
+        // A raiz só leva à tela da recepção.
+        indice: 'sites/recepcao/index.html',
     },
 };
 const SITE = String(process.env.IC_SITE || 'crm').trim().toLowerCase();
@@ -52,7 +61,7 @@ function falhar(msg) {
     process.exit(1);
 }
 
-if (!ESCOLHIDO) falhar('IC_SITE desconhecido: "' + SITE + '". Use crm, totem ou sistema.');
+if (!ESCOLHIDO) falhar('IC_SITE desconhecido: "' + SITE + '". Use crm, totem, sistema ou recepcao.');
 
 const url = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const anon = String(process.env.SUPABASE_ANON_KEY || '').trim();
