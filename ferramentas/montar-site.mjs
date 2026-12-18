@@ -32,14 +32,14 @@ const SITES = {
     },
     totem: {
         arquivos: ['favicon.ico', 'totem-sw.js',
-            'totem-app/index.html', 'totem-app/estilo.css', 'totem-app/totem.js', 'totem-app/qr.js', 'totem-app/manifest.webmanifest'],
+            'totem-app/index.html', 'totem-app/estilo.css', 'totem-app/totem.js', 'totem-app/qr.js', 'totem-app/manifest.webmanifest', 'totem-app/logo-instituto-castro.svg'],
         pastas: [],
         // A raiz só leva ao aplicativo (o service worker cobre /totem-app).
         indice: 'sites/totem/index.html',
     },
     sistema: {
         arquivos: ['favicon.ico', 'totem-sw.js', 'gestao.html', 'ic-guarda.js',
-            'totem-app/recepcao.html', 'totem-app/recepcao.js', 'totem-app/estilo.css'],
+            'totem-app/recepcao.html', 'totem-app/recepcao.js', 'totem-app/estilo.css', 'totem-app/logo-instituto-castro.svg'],
         pastas: ['assets'],
         indice: 'sites/sistema/index.html',
     },
