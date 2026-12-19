@@ -21,7 +21,10 @@ const destino = path.join(raiz, 'site');
 //   crm      (padrão) crm.institutocastro.com.br: o CRM e as prévias de sempre;
 //   totem    só o aplicativo do totem (ativação só pela nossa equipe, SQL 70);
 //   sistema  sistema interno: painel do administrador da Central, com login salvo;
-//   recepcao tablet da recepção (check-in, token do convênio, avisos).
+//   recepcao tablet da recepção (check-in, token do convênio, avisos);
+//   completo demonstração do sistema completo (sistema interno + CRM num menu só), SÓ com dados
+//            fictícios: o CRM roda no modo demonstração (banco no navegador, demo/demo-local.js) e o
+//            sistema interno com os dados de exemplo do painel. Não usa Supabase nem config.js real.
 const SITES = {
     crm: {
         arquivos: ['index.html', 'favicon.ico', 'encaixes.js', 'encaixes-depois.js', 'ic-extensoes.js', 'ic-validacao.js', 'ic-menu.js', 'ic-barra.js', 'ic-painel.js', 'ic-previas.js',
@@ -54,14 +57,15 @@ const SITES = {
     },
 };
 const SITE = String(process.env.IC_SITE || 'crm').trim().toLowerCase();
-const ESCOLHIDO = SITES[SITE];
+const ESCOLHIDO = SITE === 'completo' ? { arquivos: [], pastas: [] } : SITES[SITE];
 
 function falhar(msg) {
     console.error('[montar-site] ' + msg);
     process.exit(1);
 }
 
-if (!ESCOLHIDO) falhar('IC_SITE desconhecido: "' + SITE + '". Use crm, totem, sistema ou recepcao.');
+if (!ESCOLHIDO) falhar('IC_SITE desconhecido: "' + SITE + '". Use crm, totem, sistema, recepcao ou completo.');
+if (SITE === 'completo') { montarCompleto(); process.exit(0); }
 
 const url = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const anon = String(process.env.SUPABASE_ANON_KEY || '').trim();
@@ -111,3 +115,66 @@ const config = '// Gerado no build (ferramentas/montar-site.mjs). Não editar.\n
 fs.writeFileSync(path.join(destino, 'config.js'), config);
 
 console.log('[montar-site] site "' + SITE + '" pronto em site/: ' + ESCOLHIDO.arquivos.length + ' arquivos' + (ESCOLHIDO.pastas.length ? ', ' + ESCOLHIDO.pastas.join(', ') : '') + (ESCOLHIDO.indice ? ', ' + ESCOLHIDO.indice : '') + ' e config.js (' + url + ').');
+
+// ---------- IC_SITE=completo: demonstração do sistema completo (dados fictícios) ----------
+// Saída:
+//   site/index.html            moldura única (login e menu de sites/completo/index.html)
+//   site/completo/crm/         o CRM de sempre, no modo demonstração (banco Postgres no navegador)
+//   site/completo/sistema/     o painel do sistema interno, com os dados de exemplo
+// As páginas ficam em /completo/ porque o vercel.json dá a essa pasta cabeçalhos próprios
+// (moldura do mesmo site e WebAssembly do banco de demonstração). Nada aqui fala com o Supabase.
+function montarCompleto() {
+    const ler = (a) => { const p = path.join(raiz, a); if (!fs.existsSync(p)) falhar('arquivo não encontrado: ' + a); return fs.readFileSync(p, 'utf8'); };
+    const gravar = (a, txt) => { const p = path.join(destino, a); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, txt); };
+    const copiar = (de, para) => { const o = path.join(raiz, de); if (!fs.existsSync(o)) falhar('arquivo não encontrado: ' + de); const p = path.join(destino, para); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.copyFileSync(o, p); };
+    const trocar = (txt, de, para, nome) => { if (!txt.includes(de)) falhar('não achei o trecho a trocar em ' + nome + ': ' + de.slice(0, 60)); return txt.split(de).join(para); };
+
+    fs.rmSync(destino, { recursive: true, force: true });
+    fs.mkdirSync(destino, { recursive: true });
+
+    // Moldura
+    copiar('sites/completo/index.html', 'index.html');
+    copiar('assets/logo-instituto-castro.svg', 'completo/logo.svg');
+    copiar('favicon.ico', 'favicon.ico');
+
+    // CRM em modo demonstração
+    const C = 'completo/crm/';
+    for (const a of SITES.crm.arquivos) if (/\.js$|favicon/.test(a) && !/^(ic-guarda|ic-gestao-real|totem-sw)/.test(a)) copiar(a, C + a);
+    fs.cpSync(path.join(raiz, 'assets'), path.join(destino, C + 'assets'), { recursive: true });
+    copiar('sites/completo/ponte-crm.js', C + 'ic-completo.js');
+    let crm = ler('index.html');
+    crm = trocar(crm, '<head>', '<head>\n<base href="/completo/crm/">', 'index.html');
+    crm = trocar(crm, '</body>', '<script src="ic-completo.js"></script>\n</body>', 'index.html');
+    gravar(C + 'index.html', crm);
+    let demo = ler('demo/demo-local.js');
+    demo = trocar(demo, 'var local = /^(localhost|127\\.0\\.0\\.1|\\[::1\\])$/.test(location.hostname);',
+        "var local = location.pathname.indexOf('/completo/crm') === 0; // só a demonstração do sistema completo", 'demo-local.js');
+    gravar(C + 'demo/demo-local.js', demo);
+    copiar('demo/bootstrap.sql', C + 'demo/bootstrap.sql');
+    copiar('demo/seed-demo.sql', C + 'demo/seed-demo.sql');
+    const sqls = (demo.match(/var ARQUIVOS_SQL = \[([^\]]*)\]/) || [])[1];
+    if (!sqls) falhar('lista ARQUIVOS_SQL não encontrada em demo-local.js');
+    for (const n of sqls.match(/'[^']+'/g).map((x) => x.slice(1, -1))) copiar('supabase/sql/' + n + '.sql', C + 'supabase/sql/' + n + '.sql');
+    const demoUsuarios = {
+        admin: { nome: 'Fábio', email: 'fabio@demo.invalid', senha: 'demo-sistema-completo' },
+        atendente: { nome: 'Ana Paula', email: 'ana@demo.invalid', senha: 'demo-atendente' }
+    };
+    gravar(C + 'config.js', '// Gerado no build (IC_SITE=completo). Só demonstração: dados fictícios, sem Supabase.\n' +
+        'window.IC_CONFIG = ' + JSON.stringify({ SUPABASE_URL: 'https://demo-local.supabase.co', SUPABASE_ANON_KEY: 'demo', SITE: 'completo', DEMO_LOCAL: demoUsuarios }, null, 4) + ';\n' +
+        "document.write('<script src=\"demo/demo-local.js\"><\\/script>');\n");
+
+    // Sistema interno com os dados de exemplo
+    const S = 'completo/sistema/';
+    let sis = ler('sites/sistema/painel-administrador.html');
+    sis = trocar(sis, '<link rel="icon" href="/favicon.ico">', '<link rel="icon" href="/favicon.ico">\n<base href="/completo/sistema/">', 'painel-administrador.html');
+    sis = trocar(sis, '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>\n', '', 'painel-administrador.html');
+    sis = trocar(sis, '<script src="/config.js"></script>\n', '', 'painel-administrador.html');
+    sis = trocar(sis, '<script src="/ic-sistema-login.js"></script>', '<script src="ponte-sistema.js"></script>', 'painel-administrador.html');
+    sis = trocar(sis, '<script defer src="/ic-sistema-usuarios.js"></script>', '<script defer src="ic-sistema-usuarios.js"></script>', 'painel-administrador.html');
+    sis = trocar(sis, '<script defer src="/ic-sistema-real.js"></script>\n', '', 'painel-administrador.html');
+    gravar(S + 'index.html', sis);
+    copiar('ic-sistema-usuarios.js', S + 'ic-sistema-usuarios.js');
+    copiar('sites/completo/ponte-sistema.js', S + 'ponte-sistema.js');
+
+    console.log('[montar-site] site "completo" (demonstração, dados fictícios) pronto em site/.');
+}
