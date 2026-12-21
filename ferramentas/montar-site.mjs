@@ -18,18 +18,24 @@ const destino = path.join(raiz, 'site');
 
 // Quatro sites saem deste mesmo repositório, cada um num projeto próprio da Vercel,
 // escolhido pela variável IC_SITE do projeto:
-//   crm      (padrão) crm.institutocastro.com.br: o CRM e as prévias de sempre;
+//   crm      (padrão) crm.institutocastro.com.br: entrada única (Central + CRM) e as prévias de sempre;
 //   totem    só o aplicativo do totem (ativação só pela nossa equipe, SQL 70);
 //   sistema  sistema interno: painel do administrador da Central, com login salvo;
 //   recepcao tablet da recepção (check-in, token do convênio, avisos).
 const SITES = {
     crm: {
-        arquivos: ['index.html', 'favicon.ico', 'encaixes.js', 'encaixes-depois.js', 'ic-extensoes.js', 'ic-validacao.js', 'ic-menu.js', 'ic-barra.js', 'ic-painel.js', 'ic-previas.js',
+        // A raiz é a entrada única (sites/crm/index.html): um login e um menu para a Central (/central)
+        // e o CRM (/crm). Os dois são montados em montarEntradaUnica(), mais abaixo.
+        arquivos: ['favicon.ico', 'encaixes.js', 'encaixes-depois.js', 'ic-extensoes.js', 'ic-validacao.js', 'ic-menu.js', 'ic-barra.js', 'ic-painel.js', 'ic-previas.js',
             // Prévias do novo sistema (dados fictícios), páginas próprias: /gestao (e /gestao/<tela>) e /totem.
             'gestao.html', 'totem.html', 'ic-guarda.js', 'ic-gestao-real.js',
             // Totem e tablet da recepção de verdade (SQL 65 + função ic-totem): /totem-app e /totem-app/recepcao.
-            'totem-sw.js'],
+            'totem-sw.js',
+            // Central de atendimento dentro da entrada única: as mesmas telas reais do ic-sistema.
+            'ic-sistema-usuarios.js', 'ic-sistema-real.js'],
         pastas: ['assets', 'totem-app'],
+        indice: 'sites/crm/index.html',
+        entradaUnica: true,
     },
     totem: {
         arquivos: ['favicon.ico', 'totem-sw.js',
@@ -104,6 +110,33 @@ if (ESCOLHIDO.indice) {
     if (!fs.existsSync(origem)) falhar('página inicial do site não encontrada: ' + ESCOLHIDO.indice);
     fs.copyFileSync(origem, path.join(destino, 'index.html'));
 }
+
+// Entrada única do crm.institutocastro.com.br:
+//   /crm      o CRM de sempre (index.html), com um aviso no <head> que leva para "/" quando aberto
+//             fora da entrada única, e a ponte (sites/crm/ponte-crm.js) no fim do <body>;
+//   /central  o painel do ic-sistema (sites/sistema/painel-administrador.html) com o login trocado
+//             por sites/crm/central-login.js (usa a sessão do CRM). O ic-sistema não muda.
+function trocarUmaVez(texto, antes, depois, onde) {
+    const i = texto.indexOf(antes);
+    if (i < 0 || texto.indexOf(antes, i + antes.length) >= 0) falhar('ponto de troca não encontrado (ou repetido) em ' + onde + ': ' + antes);
+    return texto.slice(0, i) + depois + texto.slice(i + antes.length);
+}
+function montarEntradaUnica() {
+    let crm = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+    crm = trocarUmaVez(crm, '<head>', '<head>\n<script>if (window.top === window.self) location.replace(\'/\' + location.hash);</script>', 'index.html');
+    const fim = crm.lastIndexOf('</body>');
+    if (fim < 0) falhar('</body> não encontrado em index.html');
+    crm = crm.slice(0, fim) + '<script src="/ic-moldura-crm.js"></script>\n' + crm.slice(fim);
+    fs.writeFileSync(path.join(destino, 'crm.html'), crm);
+
+    let central = fs.readFileSync(path.join(raiz, 'sites/sistema/painel-administrador.html'), 'utf8');
+    central = trocarUmaVez(central, '<script src="/ic-sistema-login.js"></script>', '<script src="/ic-central-login.js"></script>', 'painel-administrador.html');
+    fs.writeFileSync(path.join(destino, 'central.html'), central);
+
+    fs.copyFileSync(path.join(raiz, 'sites/crm/ponte-crm.js'), path.join(destino, 'ic-moldura-crm.js'));
+    fs.copyFileSync(path.join(raiz, 'sites/crm/central-login.js'), path.join(destino, 'ic-central-login.js'));
+}
+if (ESCOLHIDO.entradaUnica) montarEntradaUnica();
 
 // Sem DEMO_LOCAL: o modo demonstração nunca vai para o site publicado.
 const config = '// Gerado no build (ferramentas/montar-site.mjs). Não editar.\n' +
