@@ -433,6 +433,7 @@
         var p = m.periodo || {};
         h += '<p class="mz-nota" style="margin-bottom:12px">Período: ' + ddmm(p.inicio) + ' a ' + ddmm(p.fim) + ' · comparado a ' + ddmm((m.periodo_anterior || {}).inicio) + ' a ' + ddmm((m.periodo_anterior || {}).fim)
             + ' · histórico da Mesa desde ' + (ddmm((m.historico || {}).inicio_dados) || '—') + '</p>';
+        if (st.nota) h += '<p class="mz-nota" style="margin:-6px 0 12px">' + esc(st.nota) + '</p>';
         h += blocoNorte(m) + '<div style="height:14px"></div>' + blocoGanho(m) + blocoArvore(m) + blocoAlavancas(m) + blocoConvenio(m) + blocoCapacidade(m) + blocoGuardiao(st);
         return h;
     }
@@ -467,13 +468,13 @@
     async function montar(el, opts) {
         if (!el || !opts || !opts.sb) return;
         injetaCss();
-        var chave = [opts.ini, opts.fim, opts.unidade || 'IC'].join('|');
+        var chave = [opts.ini, opts.fim, opts.unidade || 'IC', opts.nota || ''].join('|');
         var st = _estado.get(el);
         if (st && st.chave === chave && Date.now() - st.em < CACHE_MS && el.firstChild) return;
         if (st && st.carregando && st.chave === chave) return;
         if (!st) { st = { aberto: false }; _estado.set(el, st); ligar(el); }
         st.sb = opts.sb; st.ini = opts.ini; st.fim = opts.fim; st.unidade = opts.unidade || 'IC'; st.chave = chave;
-        st.podeGerar = opts.podeGerar !== false; st.titulo = opts.titulo || 'Mesa do Diretor';
+        st.nota = opts.nota || ''; st.podeGerar = opts.podeGerar !== false; st.titulo = opts.titulo || 'Mesa do Diretor';
         if (!el.firstChild) el.innerHTML = '<div class="mz"><div class="mz-vazio">Carregando a Mesa do Diretor…</div></div>';
         st.carregando = true;
         try { await carregar(el, st); } catch (e) { console.error('[mesa]', e); st.dados = null; }
