@@ -245,7 +245,7 @@
         return '<div class="mz-card mz-ganho"><div class="mz-lbl">Espaço para crescer</div>'
             + '<p class="mz-fr" style="margin-top:8px">Somando as 3 maiores alavancas, o Instituto pode realizar <span class="mz-big" style="display:inline;margin:0">+' + n0(r.extras_mes) + '</span> consultas por mês'
             + (tem(r.crescimento_pct) ? ' <b>(+' + n1(r.crescimento_pct) + '%)</b>' : '') + ' com a mesma estrutura.</p>'
-            + '<p class="mz-nota" style="margin-top:8px">Conta: consultas realizadas nos últimos 30 dias (' + n0(r.base_mes) + ') × (meta ÷ taxa atual − 1), uma alavanca por vez, e depois a soma das três maiores. É uma conta conservadora: se as melhorias se combinarem, o ganho real tende a ser maior.</p></div>';
+            + '<p class="mz-nota" style="margin-top:8px">Conta: cada alavanca age só sobre as consultas que passam por ela (resposta e conversão: as que vêm do WhatsApp; comparecimento: a agenda inteira) × (meta ÷ taxa atual − 1). O percentual é sobre as ' + n0(r.base_mes) + ' consultas realizadas nos últimos 30 dias. Uma alavanca por vez, e depois a soma das três maiores.</p></div>';
     }
 
     function arestaFunil(i, m) {
@@ -299,7 +299,8 @@
                 + '<div class="mz-nota">Hoje <b>' + pc(a.taxa_atual) + '</b>' + (tmeta ? ' · meta <b>' + n1(a.meta) + '%</b>' + (a.meta_referencia ? '<em class="mz-ref">referência</em>' : '') : ' · meta ainda não definida')
                 + (tem(a.distancia_pp) && num(a.distancia_pp) > 0 ? ' · faltam <b>' + n1(a.distancia_pp) + ' pontos</b>' : '') + '</div>';
             if (tem(a.extras_mes)) {
-                h += '<div class="mz-ganhoc">+' + n0(a.extras_mes) + ' <small>consultas por mês (+' + n1(a.crescimento_pct) + '%)</small></div>';
+                h += '<div class="mz-ganhoc">+' + n0(a.extras_mes) + ' <small>consultas por mês' + (tem(a.crescimento_pct) ? ' (+' + n1(a.crescimento_pct) + '%)' : '') + '</small></div>'
+                    + (a.base_descricao && tem(a.base_mes) ? '<div class="mz-nota">sobre ' + n0(a.base_mes) + ' ' + esc(a.base_descricao) + '</div>' : '');
             } else if (tm && tmeta && num(a.taxa_atual) >= num(a.meta)) {
                 h += '<div class="mz-selo mz-up" style="align-self:flex-start">Meta batida</div>';
             } else {
@@ -397,7 +398,7 @@
     }
 
     function blocoGuardiao(st) {
-        var g = st.guardiao, lista = st.lista || [], pode = st.podeGerar;
+        var g = st.guardiao, lista = st.lista || [], pode = st.podeGerar && st.temPainel;
         var h = '<h2 class="mz-sec">Guardião da semana <small>conselheiro automático, toda segunda-feira às 7 h</small></h2><div class="mz-card" id="mz-guardiao">';
         if (!g) {
             return h + '<p class="mz-nota">O Guardião não está disponível agora. Confira se o SQL 77 foi aplicado.</p></div>';
@@ -450,8 +451,11 @@
         var r = await Promise.all([
             sb.rpc('ic_mesa', { p_inicio: st.ini, p_fim: st.fim, p_unidade: 'IC' }),
             sb.rpc('ic_guardiao_relatorio'),
-            sb.rpc('ic_guardiao_lista', { p_limite: 12 })
+            sb.rpc('ic_guardiao_lista', { p_limite: 12 }),
+            // "Gerar agora" custa uma chamada à IA: só para quem tem o Painel Geral (a função ic-guardiao confere de novo).
+            sb.rpc('ic_painel_tem_acesso')
         ]);
+        st.temPainel = !r[3].error && r[3].data === true;
         if (r[0].error) { console.warn('[mesa] ic_mesa:', r[0].error.message); st.dados = null; st.erro = /sem acesso|42501|permission/i.test(String(r[0].error.message) + String(r[0].error.code)) ? 'sem_acesso' : 'falha'; } else { st.dados = r[0].data; st.erro = null; }
         if (r[1].error) console.warn('[mesa] guardião:', r[1].error.message);
         st.guardiao = r[1].error ? null : r[1].data;

@@ -56,6 +56,7 @@ window.IC_SB = window.__SB = {
     if (nome === 'ic_mesa') return Promise.resolve(window.__SEM_ACESSO ? { data: null, error: { message: 'sem acesso à Mesa do Diretor', code: '42501' } } : { data: (args && args.p_unidade === 'MF') ? { sem_dados: true, desde: '2027-01-04' } : FX.mesa, error: null });
     if (nome === 'ic_guardiao_relatorio') return Promise.resolve({ data: FX.guardiao, error: null });
     if (nome === 'ic_guardiao_lista') return Promise.resolve({ data: FX.lista, error: null });
+    if (nome === 'ic_painel_tem_acesso') return Promise.resolve({ data: !window.__SEM_PAINEL, error: null });
     if (nome === 'ic_guardiao_marcar') return Promise.resolve({ data: { indice: args.p_indice, status: args.p_status, por: 'dono' }, error: null });
     return Promise.resolve({ data: null, error: { message: 'simulado: ' + nome } });
   },

@@ -7,7 +7,8 @@
 //   a) o cron do banco (segunda 7h de Sao Paulo e nova tentativa 7h15), com o header
 //      x-ic-guardiao = IC_GUARDIAO_TOKEN (o mesmo valor esta no cofre do banco, ic_guardiao_token);
 //   b) o botao "Gerar agora" da Mesa do Diretor, com o JWT de quem esta logado; a funcao confere
-//      public.ic_mesa_tem_acesso() COM o JWT da pessoa (nao com a service role).
+//      public.ic_painel_tem_acesso() COM o JWT da pessoa (nao com a service role).
+//      Gerar custa uma chamada a IA: so quem tem o Painel Geral (por pessoa, SQL 60), nao todo usuario da Central.
 // Publicar: supabase functions deploy ic-guardiao --no-verify-jwt
 //   (o cron nao tem JWT; a autorizacao e o token ou o JWT conferido aqui dentro).
 //
@@ -76,9 +77,9 @@ Deno.serve(async (req: Request) => {
         auth: { persistSession: false, autoRefreshToken: false },
         global: { headers: { Authorization: "Bearer " + jwt } },
       });
-      const { data: tem, error: ea } = await sbUser.rpc("ic_mesa_tem_acesso");
+      const { data: tem, error: ea } = await sbUser.rpc("ic_painel_tem_acesso");
       if (ea) {
-        console.error(LOG, "ic_mesa_tem_acesso falhou:", ea.message);
+        console.error(LOG, "ic_painel_tem_acesso falhou:", ea.message);
         return json({ ok: false, erro: "erro_interno" }, 500);
       }
       if (tem !== true) return json({ ok: false, erro: "sem_acesso" }, 403);

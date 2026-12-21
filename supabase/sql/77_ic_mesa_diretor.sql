@@ -383,8 +383,13 @@ $$;
 
 -- Uma alavanca: taxa atual, meta e quantas consultas por mês a clínica ganha se chegar nela.
 --   consultas_extras = consultas_realizadas_mes x (taxa_meta / taxa_atual - 1)
+-- p_base:  consultas por mês que passam por esta etapa (o volume em que a taxa age).
+--          Resposta e conversão: só as que vieram do WhatsApp. Comparecimento: a agenda inteira.
+-- p_total: consultas realizadas nos últimos 30 dias na clínica inteira (base do percentual de crescimento).
+-- Ganho: p_base x (meta / taxa atual - 1). Crescimento: ganho / p_total.
 create or replace function public.ic_mesa_alavanca(
-  p_id text, p_nome text, p_atual numeric, p_anterior numeric, p_meta numeric, p_meta_ref boolean, p_base numeric, p_acao text)
+  p_id text, p_nome text, p_atual numeric, p_anterior numeric, p_meta numeric, p_meta_ref boolean,
+  p_base numeric, p_total numeric, p_base_desc text, p_acao text)
 returns jsonb
 language sql
 immutable
@@ -398,10 +403,12 @@ as $$
     'meta', p_meta,
     'meta_referencia', p_meta_ref,
     'distancia_pp', case when p_atual is null or p_meta is null then null else round(greatest(p_meta - p_atual, 0), 1) end,
+    'base_mes', round(p_base, 1),
+    'base_descricao', p_base_desc,
     'extras_mes', case when p_atual > 0 and p_meta > p_atual and p_base > 0
                        then round(p_base * (p_meta / p_atual - 1), 1) end,
-    'crescimento_pct', case when p_atual > 0 and p_meta > p_atual and p_base > 0
-                            then round(100 * (p_meta / p_atual - 1), 1) end,
+    'crescimento_pct', case when p_atual > 0 and p_meta > p_atual and p_base > 0 and p_total > 0
+                            then round(100 * p_base * (p_meta / p_atual - 1) / p_total, 1) end,
     'acao', p_acao);
 $$;
 
@@ -428,6 +435,7 @@ declare
   v_a jsonb;
   v_b jsonb;
   v_w0 numeric; v_w1 numeric; v_media4 numeric; v_base numeric;
+  v_s30 jsonb; v_comp30 numeric; v_base_wa numeric; v_base_ret numeric;
   v_ini_dados date;
   v_desde_real date;
   v_conv_desde date;
@@ -473,7 +481,14 @@ begin
     from (select (public.ic_mesa_somas(v_fim_d - 6 - 7 * k, v_fim_d - 7 * k) ->> 'realizadas')::numeric as v
             from generate_series(1, 4) k) x
    where x.v is not null;
-  v_base := (public.ic_mesa_somas(v_fim_d - 29, v_fim_d) ->> 'realizadas')::numeric;
+  v_s30 := public.ic_mesa_somas(v_fim_d - 29, v_fim_d);
+  v_base := (v_s30 ->> 'realizadas')::numeric;
+  -- Consultas por mês que nascem no WhatsApp: agendados dos últimos 30 dias x comparecimento da agenda
+  -- (sem comparecimento conhecido, conta 100%: é o teto). É a base de "responder" e de "converter".
+  v_comp30 := case when coalesce((v_s30 ->> 'realizadas')::numeric, 0) + coalesce((v_s30 ->> 'faltas')::numeric, 0) > 0
+                   then (v_s30 ->> 'realizadas')::numeric / ((v_s30 ->> 'realizadas')::numeric + (v_s30 ->> 'faltas')::numeric) end;
+  v_base_wa := coalesce((v_s30 ->> 'agendados')::numeric, 0) * coalesce(v_comp30, 1);
+  v_base_ret := (v_s30 ->> 'realizadas_crm')::numeric;
 
   select min(d.dia) into v_desde_real
     from public.ic_mesa_dias(v_ini_dados, v_fim_d) d where d.realizadas is not null;
@@ -501,13 +516,13 @@ begin
                                           (x.j ->> 'crescimento_pct')::numeric desc nulls last), '[]'::jsonb)
     into v_alav
     from (values
-      (public.ic_mesa_alavanca('resposta', 'Responder todo mundo', v_resp_a, v_resp_b, 100, true, v_base,
+      (public.ic_mesa_alavanca('resposta', 'Responder todo mundo', v_resp_a, v_resp_b, 100, true, v_base_wa, v_base, 'consultas por mês que vêm do WhatsApp',
          'Todo contato recebe resposta, inclusive à noite e no fim de semana: a Jully já atende 24 h; confira os que ficaram sem resposta.')),
-      (public.ic_mesa_alavanca('conversao', 'Contato que vira agendamento', v_conv_a, v_conv_b, v_meta_conv, v_meta_conv_ref, v_base,
+      (public.ic_mesa_alavanca('conversao', 'Contato que vira agendamento', v_conv_a, v_conv_b, v_meta_conv, v_meta_conv_ref, v_base_wa, v_base, 'consultas por mês que vêm do WhatsApp',
          'Olhar os contatos que pediram horário e não foram agendados e chamar o time de agendamento no mesmo dia.')),
-      (public.ic_mesa_alavanca('comparecimento', 'Quem agenda comparece', v_comp_a, v_comp_b, 90, true, v_base,
+      (public.ic_mesa_alavanca('comparecimento', 'Quem agenda comparece', v_comp_a, v_comp_b, 90, true, v_base, v_base, 'consultas realizadas por mês na agenda inteira',
          'Lembrete 48 h, 24 h e 3 h antes e confirmação na véspera, começando pelas faixas de horário com mais falta.')),
-      (public.ic_mesa_alavanca('retorno', 'Quem consultou volta', v_ret_a, v_ret_b, null, false, v_base,
+      (public.ic_mesa_alavanca('retorno', 'Quem consultou volta', v_ret_a, v_ret_b, null, false, v_base_ret, v_base, 'consultas por mês de pacientes do CRM',
          'Chamar quem passou de 32 dias da última consulta e ainda não marcou o retorno. Defina a meta de retorno para calcular o ganho.'))
     ) x(j);
 
@@ -909,7 +924,7 @@ revoke all on function public.ic_mesa_fechar_dia(date) from public, anon, authen
 revoke all on function public.ic_mesa_fechar_recentes() from public, anon, authenticated;
 revoke all on function public.ic_mesa_dias(date, date) from public, anon, authenticated;
 revoke all on function public.ic_mesa_somas(date, date) from public, anon, authenticated;
-revoke all on function public.ic_mesa_alavanca(text, text, numeric, numeric, numeric, boolean, numeric, text) from public, anon, authenticated;
+revoke all on function public.ic_mesa_alavanca(text, text, numeric, numeric, numeric, boolean, numeric, numeric, text, text) from public, anon, authenticated;
 revoke all on function public.ic_mesa_calcular(date, date, text, boolean) from public, anon, authenticated;
 revoke all on function public.ic_mesa(date, date, text) from public, anon;
 revoke all on function public.ic_guardiao_semana_alvo(date) from public, anon;
@@ -926,7 +941,7 @@ grant execute on function public.ic_mesa_fechar_dia(date) to service_role;
 grant execute on function public.ic_mesa_fechar_recentes() to service_role;
 grant execute on function public.ic_mesa_dias(date, date) to service_role;
 grant execute on function public.ic_mesa_somas(date, date) to service_role;
-grant execute on function public.ic_mesa_alavanca(text, text, numeric, numeric, numeric, boolean, numeric, text) to service_role;
+grant execute on function public.ic_mesa_alavanca(text, text, numeric, numeric, numeric, boolean, numeric, numeric, text, text) to service_role;
 grant execute on function public.ic_mesa_calcular(date, date, text, boolean) to service_role;
 grant execute on function public.ic_mesa(date, date, text) to authenticated, service_role;
 grant execute on function public.ic_guardiao_semana_alvo(date) to authenticated, service_role;
@@ -985,7 +1000,7 @@ commit;
 -- drop function if exists public.ic_guardiao_disparar(boolean), public.ic_guardiao_marcar(uuid, integer, text),
 --   public.ic_guardiao_relatorio(uuid), public.ic_guardiao_lista(integer), public.ic_guardiao_entrada(date),
 --   public.ic_guardiao_semana_alvo(date), public.ic_mesa(date, date, text), public.ic_mesa_calcular(date, date, text, boolean),
---   public.ic_mesa_alavanca(text, text, numeric, numeric, numeric, boolean, numeric, text), public.ic_mesa_somas(date, date),
+--   public.ic_mesa_alavanca(text, text, numeric, numeric, numeric, boolean, numeric, numeric, text, text), public.ic_mesa_somas(date, date),
 --   public.ic_mesa_dias(date, date), public.ic_mesa_fechar_recentes(), public.ic_mesa_fechar_dia(date),
 --   public.ic_mesa_calc_dia(date), public.ic_mesa_sc_dias(), public.ic_mesa_tem_acesso();
 -- drop table if exists public.ic_guardiao_sugestoes_status, public.ic_guardiao_relatorios, public.ic_mesa_diario;

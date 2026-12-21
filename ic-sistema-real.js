@@ -539,16 +539,16 @@
     var mo = $('#motivos'); if (mo) mo.innerHTML = vazio('O Support Clinic não guarda o motivo da falta. A Jully passa a perguntar e registrar quando os lembretes entrarem.');
     var base = ant || ult;
     if (base && base.taxa != null) {
-      var vol = base.atendidos + base.faltas, tx = base.taxa, mf = $('#mf'), vm = $('#vm');
+      var vol = base.atendidos + base.faltas, tx = base.taxa, mf = $('#mf');
       var conta = function () {
-        var v = +vm.value || 0, m = Math.min(tx, Math.max(0, +mf.value || 0)), cc = Math.round(vol * (tx - m) / 100);
-        $('#ganho').textContent = (cc * v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }) + ' por mês';
-        $('#ganho2').textContent = cc + ' consultas recuperadas por mês, de ' + pct1(base.faltas, vol) + ' para ' + String(m).replace('.', ',') + '% de falta.';
+        var m = Math.min(tx, Math.max(0, +mf.value || 0)), cc = Math.round(vol * (tx - m) / 100);
+        $('#ganho').textContent = '+' + num(cc) + ' consultas por mês';
+        $('#ganho2').textContent = (base.atendidos > 0 ? '+' + pct1(cc, base.atendidos) + ' de consultas realizadas, ' : '') + 'levando a falta de ' + pct1(base.faltas, vol) + ' para ' + String(m).replace('.', ',') + '%.';
       };
       mf.max = tx.toFixed(1); if (+mf.value > tx) mf.value = Math.floor(tx);
-      mf.oninput = conta; vm.oninput = conta; conta();
+      mf.oninput = conta; conta();
       var nota = $('#ganho2') && $('#ganho2').nextElementSibling;
-      if (nota) nota.textContent = 'Base real: ' + num(vol) + ' consultas (atendidas + faltas) em ' + base.mes + ' no Support Clinic. O valor da consulta é exemplo; troque pelo valor médio do IC.';
+      if (nota) nota.textContent = 'Base real: ' + num(vol) + ' consultas (atendidas + faltas) em ' + base.mes + ' no Support Clinic. Sem valores em reais: a moeda é a consulta.';
     }
     var re = $('#reinc');
     if (re) {

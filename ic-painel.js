@@ -493,9 +493,13 @@
     }
 
     // Monta a Mesa do Diretor dentro da tela já desenhada.
+    // O conteúdo da tela é refeito a cada carga (innerHTML); o elemento da Mesa é guardado e devolvido
+    // ao lugar, para ela não voltar a "Carregando…" a cada atualização automática.
+    var _mesaEl = null;
     function montarMesa() {
         var el = document.getElementById('pd-mesa');
         if (!el || !window.ICMesa) return;
+        if (_mesaEl && _mesaEl !== el) { el.replaceWith(_mesaEl); el = _mesaEl; } else _mesaEl = el;
         var per = intervalo(_periodo);
         window.ICMesa.montar(el, { sb: supabaseClient, ini: per.ini, fim: per.fim, unidade: 'IC' });
     }
@@ -525,7 +529,8 @@
             if (res[2].error) console.warn('[painel] faltas por faixa indisponíveis:', res[2].error.message);
             r.data._faltas_faixa = res[2].error ? null : (res[2].data || []);
             _dados = { g: r.data, d: res[1].error ? null : res[1].data };
-            alvo.innerHTML = render(_dados.g, _dados.d);
+            alvo.innerHTML = render(_dados.g, _dados.d);
+            montarMesa();
         } catch (e) {
             console.error('[painel] ', e);
             if (!silencioso) alvo.innerHTML = htmlTopo(null) + '<div class="pg-erro">Não foi possível carregar o painel agora. Tente de novo em instantes.</div>';

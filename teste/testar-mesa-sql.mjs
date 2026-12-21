@@ -175,7 +175,8 @@ const real7 = Object.entries(esperado).filter(([d]) => d >= somar(hoje, -6) && d
 ok(m.norte.realizadas_semana === real7, `norte: realizadas nos últimos 7 dias (${m.norte.realizadas_semana} = ${real7})`);
 ok(m.norte.desde != null && m.norte.serie_dia.length === 30 && m.norte.serie_semana.length === 8, 'norte: "desde", série de 30 dias e de 8 semanas');
 ok(m.norte.serie_dia.some((d) => d.realizadas === null) && m.norte.serie_dia.some((d) => d.realizadas !== null), 'dias sem leitura aparecem como null (a tela diz "contando desde")');
-// fórmula das alavancas: extras = realizadas_30d x (meta / taxa atual - 1), com a taxa SEM arredondar
+// fórmula das alavancas: extras = base da etapa x (meta / taxa atual - 1), com a taxa SEM arredondar;
+// crescimento = extras / realizadas_30d (a clínica inteira)
 // (a tela mostra a taxa com 1 casa; a conta é feita com as contagens)
 const A = m.atual;
 const taxas = { resposta: A.respondidos / A.contatos * 100, conversao: A.agendados / A.contatos * 100, comparecimento: A.realizadas / (A.realizadas + A.faltas) * 100 };
@@ -184,10 +185,14 @@ let formulaOk = m.alavancas.length === 4;
 for (const al of m.alavancas) {
     if (al.extras_mes != null) {
         const t = taxas[al.id];
-        formulaOk = formulaOk && perto(al.extras_mes, base * (al.meta / t - 1), 0.11) && perto(al.crescimento_pct, 100 * (al.meta / t - 1), 0.11);
+        const bEtapa = Number(al.base_mes);
+        formulaOk = formulaOk && bEtapa > 0 && perto(al.extras_mes, bEtapa * (al.meta / t - 1), 0.11)
+            && perto(al.crescimento_pct, 100 * bEtapa * (al.meta / t - 1) / base, 0.11);
+        // resposta e conversão só agem sobre o que vem do WhatsApp: a base nunca passa da agenda inteira
+        if (al.id === 'resposta' || al.id === 'conversao') formulaOk = formulaOk && bEtapa <= base + 0.01;
     }
 }
-ok(formulaOk, 'alavancas: consultas ao alcance = realizadas do mês x (meta ÷ taxa atual − 1)');
+ok(formulaOk, 'alavancas: consultas ao alcance = base da etapa x (meta ÷ taxa atual − 1); % sobre a clínica inteira');
 const ordem = m.alavancas.filter((x) => x.extras_mes != null).map((x) => x.extras_mes);
 ok(ordem.every((v, i) => i === 0 || ordem[i - 1] >= v), 'alavancas em ordem do maior ganho para o menor');
 const top3 = m.alavancas.filter((x) => x.extras_mes != null).slice(0, 3).reduce((s, x) => s + x.extras_mes, 0);
