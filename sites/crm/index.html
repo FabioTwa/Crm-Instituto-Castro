@@ -212,7 +212,9 @@ function mostrarCentral(tela) {
  pronto(); fc.classList.remove('on'); fs.classList.add('on');
  if (!centralCarregada) return carregarCentral(tela);
  // replace: a Central não cria entradas próprias no histórico.
- try { if (fs.contentWindow.location.hash != '#' + tela) fs.contentWindow.location.replace('#' + tela); } catch (e) {}
+ // Endereço completo: um "#tela" solto seria lido a partir desta página ("/") e carregaria a entrada
+ // única inteira dentro do quadro (o menu aparecia duplicado). Mesmo caminho + outra hash = só troca de tela.
+ try { if (fs.contentWindow.location.hash != '#' + tela) fs.contentWindow.location.replace('/central#' + tela); } catch (e) {}
 }
 // empilhar: clique no menu (nova entrada no histórico); senão, só troca a entrada atual.
 function irCrm(t, empilhar) {
