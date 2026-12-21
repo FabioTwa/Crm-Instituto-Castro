@@ -21,8 +21,7 @@
     '#ic-login button:hover{background:#2D6298}' +
     '#ic-login button[disabled]{opacity:.5;pointer-events:none}' +
     '#ic-login .e{padding:10px 14px;border-radius:12px;background:#C02B0A14;color:#C02B0A;font-weight:600}' +
-    '#ic-login .e[hidden]{display:none}' +
-    '#ic-sair{margin-left:4px}';
+    '#ic-login .e[hidden]{display:none}';
 
   document.documentElement.classList.add('ic-trava');
   var st = document.createElement('style');
@@ -62,14 +61,7 @@
     function liberar(email) {
       box.hidden = true;
       document.documentElement.classList.remove('ic-trava');
-      var head = document.querySelector('header');
-      if (head && !$('ic-sair')) {
-        var b = document.createElement('button');
-        b.id = 'ic-sair'; b.type = 'button'; b.className = 'btn s g';
-        b.textContent = 'Sair'; b.title = email || '';
-        b.addEventListener('click', sair);
-        head.appendChild(b);
-      }
+      // O "Sair" fica só no fim do menu lateral (ic-sistema-usuarios.js).
       document.dispatchEvent(new CustomEvent('ic-sistema-entrou'));
     }
 
@@ -93,10 +85,6 @@
         return mostrarLogin('Este usuário não tem acesso ao sistema. Fale com o administrador.');
       }
       liberar((sessao.user && sessao.user.email) || '');
-    }
-    async function sair() {
-      await sb.auth.signOut({ scope: 'local' }).catch(function () {});
-      mostrarLogin('');
     }
 
     box.querySelector('form').addEventListener('submit', async function (ev) {
