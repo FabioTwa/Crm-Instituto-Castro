@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VENDOR = process.env.IC_E2E_VENDOR;
 const PRINTS = process.env.IC_E2E_PRINTS || '';
+// (opcional) JSON de ic_mesa gravado por teste/testar-mesa-sql.mjs: com ele a Mesa do Diretor aparece preenchida.
+const MESA = process.env.IC_MESA_FIXTURE ? JSON.parse(fs.readFileSync(process.env.IC_MESA_FIXTURE, 'utf8')) : null;
 if (!VENDOR) { console.log('uso: IC_E2E_VENDOR=<pasta> node teste/e2e-painel.mjs'); process.exit(2); }
 const require = createRequire(path.join(VENDOR, 'package.json'));
 const { chromium } = require('playwright');
@@ -108,7 +110,7 @@ function dadosFicticios() {
 async function entrar(page, base, quem, temPainel) {
     await page.goto(base + '/');
     await page.waitForFunction(() => document.getElementById('login-email') && typeof supabaseClient !== 'undefined', null, { timeout: 60000 });
-    await page.evaluate(([tem, dados]) => {
+    await page.evaluate(([tem, dados, mesa]) => {
         const orig = supabaseClient.rpc.bind(supabaseClient);
         window._pgChamadas = [];
         supabaseClient.rpc = function (nome, args) {
@@ -116,9 +118,12 @@ async function entrar(page, base, quem, temPainel) {
             if (nome === 'ic_painel_geral') { window._pgChamadas.push(args); return Promise.resolve(tem ? { data: dados, error: null } : { data: null, error: { message: 'sem acesso ao Painel Geral' } }); }
             if (nome === 'ic_painel_usuarios') return Promise.resolve({ data: tem ? [String(window._pgMeuId || '')] : null, error: tem ? null : { message: 'sem acesso' } });
             if (nome === 'ic_painel_definir_acesso') return Promise.resolve({ data: args.p_liberar, error: null });
+            if (nome === 'ic_mesa') return Promise.resolve(mesa ? { data: mesa, error: null } : { data: null, error: { message: 'ic_mesa indisponível no modo demonstração' } });
+            if (nome === 'ic_guardiao_relatorio') return Promise.resolve({ data: { relatorio: null }, error: null });
+            if (nome === 'ic_guardiao_lista') return Promise.resolve({ data: [], error: null });
             return orig(nome, args);
         };
-    }, [temPainel, dadosFicticios()]);
+    }, [temPainel, dadosFicticios(), MESA]);
     await page.fill('#login-email', DEMO[quem].email);
     await page.fill('#login-senha', DEMO[quem].senha);
     await page.click('#btn-login');
@@ -137,11 +142,14 @@ async function computadorComPainel(browser, base) {
     await entrar(page, base, 'admin', true);
     check('quem tem o painel entra direto nele', await visivel(page, '#view-painel.active'));
     check('URL da tela inicial é #/painel', (await page.evaluate(() => location.hash)) === '#/painel');
-    await page.waitForSelector('#view-painel .pg-kpi');
+    await page.waitForSelector('#view-painel #pd-mesa .mz');
     check('menu lateral mostra "Painel Geral"', await visivel(page, '#nav-painel'));
     check('Painel Geral marcado no menu', await page.$eval('#nav-painel', (b) => b.classList.contains('active')));
     check('menu lateral tem o CRM', await visivel(page, '#nav-crm'));
-    check('7 indicadores no topo', (await page.$$('#view-painel .pg-kpi')).length === 7);
+    // A Mesa do Diretor (SQL 77) ocupa o topo no lugar dos 7 indicadores antigos.
+    check('Mesa do Diretor desenhada no topo', await visivel(page, '#view-painel #pd-mesa .mz'));
+    if (MESA) check('Mesa preenchida (consultas realizadas)', /consultas realizadas/i.test(await page.$eval('#pd-mesa', (e) => e.innerText)));
+    check('sem "R$" no Painel Geral', !(await page.$eval('#view-painel', (e) => e.innerText)).includes('R$'));
     const fila = await page.$$eval('#view-painel [data-pg-card]', (bs) => bs.map((b) => b.textContent));
     check('fila do agendamento com 4 pacientes', fila.length === 4, fila);
     check('selos de espera com texto (não só cor)', /Atrasado/.test(fila[0]) && /Atenção/.test(fila[2]) && /Em dia/.test(fila[3]), fila);
@@ -180,7 +188,7 @@ async function computadorComPainel(browser, base) {
 
     // voltar ao painel pelo menu
     await page.click('#nav-painel');
-    await page.waitForSelector('#view-painel.active .pg-kpi');
+    await page.waitForSelector('#view-painel.active #pd-mesa .mz');
     check('menu lateral volta ao painel', (await page.evaluate(() => location.hash)) === '#/painel');
     check('nenhum erro de JavaScript', erros.length === 0, erros);
     await ctx.close();
@@ -215,7 +223,7 @@ async function celularComPainel(browser, base) {
     await rotear(ctx);
     const page = await ctx.newPage();
     await entrar(page, base, 'atendente', true);
-    await page.waitForSelector('#view-painel.active .pg-kpi');
+    await page.waitForSelector('#view-painel.active #pd-mesa .mz');
     const barra = await page.$$eval('#ic-barra-lista .ic-barra-item', (bs) => bs.map((b) => b.textContent.trim()));
     check('celular: Painel é o 1º item da barra', barra[0] === 'Painel', barra);
     const larg = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);

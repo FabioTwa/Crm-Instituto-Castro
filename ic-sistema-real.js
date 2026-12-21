@@ -5,7 +5,7 @@
 // o que já existe de real no banco e redesenha as telas que têm dado:
 //   ic_gestao_dados()      (SQL 71) agenda do dia do Support Clinic, CRM, Jully, operação;
 //   ic_sistema_painel()    (SQL 73) pendências, acontecimentos e logins da máquina;
-//   ic_painel_dono(ini,fim)(SQL 65) Relatório do Dono (só para quem tem o Painel Geral);
+//   Mesa do Diretor (ic_mesa, SQL 77): carregada por ic-mesa.js, não por aqui;
 //   ic_sistema_historico() (SQL 74) fotos diárias do Support Clinic, consultas de leads, quedas, uso da Jully.
 // O painel chama window.icReal() no fim de cada renderAll(), então trocar marca ou período
 // redesenha com os dados reais. Telas sem dado real ficam com a marca "Prévia".
@@ -18,7 +18,6 @@
   var D = null;        // ic_gestao_dados
   var P = null;        // ic_sistema_painel
   var H = null;        // ic_sistema_historico (SQL 74)
-  var DONO = null;     // { dia, semana, mes } de ic_painel_dono, ou null sem acesso
   var carregando = false;
   var pTab = 'todas';
   var pacSel = null;
@@ -540,16 +539,16 @@
     var mo = $('#motivos'); if (mo) mo.innerHTML = vazio('O Support Clinic não guarda o motivo da falta. A Jully passa a perguntar e registrar quando os lembretes entrarem.');
     var base = ant || ult;
     if (base && base.taxa != null) {
-      var vol = base.atendidos + base.faltas, tx = base.taxa, mf = $('#mf'), vm = $('#vm');
+      var vol = base.atendidos + base.faltas, tx = base.taxa, mf = $('#mf');
       var conta = function () {
-        var v = +vm.value || 0, m = Math.min(tx, Math.max(0, +mf.value || 0)), cc = Math.round(vol * (tx - m) / 100);
-        $('#ganho').textContent = (cc * v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }) + ' por mês';
-        $('#ganho2').textContent = cc + ' consultas recuperadas por mês, de ' + pct1(base.faltas, vol) + ' para ' + String(m).replace('.', ',') + '% de falta.';
+        var m = Math.min(tx, Math.max(0, +mf.value || 0)), cc = Math.round(vol * (tx - m) / 100);
+        $('#ganho').textContent = '+' + num(cc) + ' consultas por mês';
+        $('#ganho2').textContent = (base.atendidos > 0 ? '+' + pct1(cc, base.atendidos) + ' de consultas realizadas, ' : '') + 'levando a falta de ' + pct1(base.faltas, vol) + ' para ' + String(m).replace('.', ',') + '%.';
       };
       mf.max = tx.toFixed(1); if (+mf.value > tx) mf.value = Math.floor(tx);
-      mf.oninput = conta; vm.oninput = conta; conta();
+      mf.oninput = conta; conta();
       var nota = $('#ganho2') && $('#ganho2').nextElementSibling;
-      if (nota) nota.textContent = 'Base real: ' + num(vol) + ' consultas (atendidas + faltas) em ' + base.mes + ' no Support Clinic. O valor da consulta é exemplo; troque pelo valor médio do IC.';
+      if (nota) nota.textContent = 'Base real: ' + num(vol) + ' consultas (atendidas + faltas) em ' + base.mes + ' no Support Clinic. Sem valores em reais: a moeda é a consulta.';
     }
     var re = $('#reinc');
     if (re) {
@@ -566,35 +565,6 @@
     var ef = $('#eflem'); if (ef) ef.innerHTML = vazio('Os lembretes ainda não estão ligados (modelos aguardando a Meta). Quando entrarem, a falta antes e depois aparece aqui.');
     var pm = $('#porMed'); if (pm) pm.innerHTML = '<tr><td colspan="5"><span class="demo">Falta por médico precisa da exportação detalhada do Support Clinic (próximo passo do robô). Hoje o robô guarda só o total por status.</span></td></tr>';
     var pv = sec.querySelector('.ic-previa'); if (pv) pv.remove();
-  }
-
-  function aplicaDono() {
-    var w = ICP(), T = window.ICP && window.ICP.DONO;
-    var tg = $('#v-dono .vh .tag');
-    if (!T || !DONO) { if (tg && DONO === false) { tg.className = 'tag tg-wa'; tg.textContent = 'Prévia: sem acesso ao Painel Geral'; } return false; }
-    var R = DONO[w.per] || DONO.mes, G = DONO.d30 || R; // gráficos: sempre os últimos 30 dias (semanas completas)
-    if (!R || !R.atual) return false;
-    var a = R.atual, cfg = R.config || {}, crm = (D && D.crm) || {}, j = (D && D.jully) || {};
-    T.valor = cfg.valor_consulta || 500; T.min = cfg.minutos_conversa || 10;
-    T.metaCons = cfg.meta_consultas_mes || 20; T.metaConv = cfg.meta_conversao_pct || 20;
-    T.leads = Math.max(1, a.leads || 0); T.leadsReal = a.leads || 0; T.resp = a.respondidos || 0; T.fora = a.fora_horario || 0;
-    T.conf = a.confirmadas || 0; T.ped = a.pedidos || 0; T.abertos = R.abertos_agora || 0;
-    T.msgs = a.mensagens_jully || 0; T.conv = a.conversas_jully || 0; T.respSeg = a.primeira_resposta_seg == null ? null : Math.round(Number(a.primeira_resposta_seg));
-    T.esp = crm.aguardando_agendamento || 0; T.espDias = 0;
-    T.agenda = Math.max(1, a.agenda_total || 0); T.faltas = a.faltas || 0; T.canc = a.cancelamentos || 0;
-    T.recl = a.reclamacoes || 0; T.urg = a.urgencias || 0; T.abertasEq = j.passagens_abertas || 0;
-    var S = (G.serie || []).map(function (s) { return [ddmm(s.dia), s.leads || 0, s.fora_horario || 0, s.pedidos || 0, s.mensagens_jully || 0]; });
-    while (S.length < 2) S.unshift(['', 0, 0, 0, 0]);
-    T.serie = S;
-    if (tg) {
-      tg.className = 'tag tg-ac';
-      tg.textContent = 'Números reais do IC · ' + ddmm(R.periodo.inicio) + ' a ' + ddmm(R.periodo.fim);
-    }
-    return true;
-  }
-  function posDono() {
-    var e = $('#dn-espt'); if (e) e.textContent = 'aguardando o time agendar';
-    var s = $('#dn-sem'); if (s) { var d = s.querySelector('.demo'); if (d) d.textContent = 'Semanas de 7 dias, últimos 30 dias'; }
   }
 
   function marcarPrevia() {
@@ -642,17 +612,12 @@
       var r = await Promise.all([
         sb.rpc('ic_gestao_dados'),
         sb.rpc('ic_sistema_painel'),
-        sb.rpc('ic_painel_dono', { p_inicio: iso, p_fim: iso }),
-        sb.rpc('ic_painel_dono', { p_inicio: dataISO(d7), p_fim: iso }),
-        sb.rpc('ic_painel_dono', {}),
-        sb.rpc('ic_painel_dono', { p_inicio: dataISO(d30), p_fim: iso }),
         sb.rpc('ic_sistema_historico')
       ]);
       if (r[0].error) throw r[0].error;
       D = r[0].data;
       P = r[1].error ? null : r[1].data;
-      H = r[6].error ? null : r[6].data;
-      DONO = (r[2].error || r[3].error || r[4].error || r[5].error) ? false : { dia: r[2].data, semana: r[3].data, mes: r[4].data, d30: r[5].data };
+      H = r[2].error ? null : r[2].data;
       ligarEventos();
       if (window.ICP && window.ICP.renderAll) window.ICP.renderAll(); else window.icReal();
     } catch (e) {
