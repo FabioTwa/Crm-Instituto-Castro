@@ -5,7 +5,8 @@
 //
 // QUEM CHAMA
 //   a) o cron do banco (segunda 7h de Sao Paulo e nova tentativa 7h15), com o header
-//      x-ic-guardiao = IC_GUARDIAO_TOKEN (o mesmo valor esta no cofre do banco, ic_guardiao_token);
+//      x-ic-guardiao = token do cofre do banco (ic_guardiao_token), conferido por
+//      public.ic_guardiao_token_confere (SQL 78); se existir o segredo IC_GUARDIAO_TOKEN, vale ele;
 //   b) o botao "Gerar agora" da Mesa do Diretor, com o JWT de quem esta logado; a funcao confere
 //      public.ic_painel_tem_acesso() COM o JWT da pessoa (nao com a service role).
 //      Gerar custa uma chamada a IA: so quem tem o Painel Geral (por pessoa, SQL 60), nao todo usuario da Central.
@@ -24,7 +25,7 @@
 //
 // VARIAVEIS DE AMBIENTE
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY   (o Supabase injeta)
-//   IC_GUARDIAO_TOKEN                                            (segredo do cron; >= 24 caracteres)
+//   IC_GUARDIAO_TOKEN   (opcional desde o SQL 78; sem ele, o token do cron e o do cofre do banco)
 //   ANTHROPIC_API_KEY                                            (a mesma da Jully)
 // O modelo vem de crm_ia_config.modelo (padrao claude-sonnet-5-5), igual a Jully.
 
@@ -65,7 +66,19 @@ Deno.serve(async (req: Request) => {
     let doCron = false;
     let quem: string | null = null;
     if (tokenCron) {
-      if (esperado.length < 24 || !iguaisTempoConstante(tokenCron, esperado)) return json({ ok: false, erro: "nao_autorizado" }, 401);
+      // 1) segredo da função, se existir; 2) senão, o token do cofre do banco (SQL 78)
+      let ok = false;
+      if (esperado.length >= 24) {
+        ok = iguaisTempoConstante(tokenCron, esperado);
+      } else if (tokenCron.length >= 24) {
+        const { data: confere, error: ec } = await sb.rpc("ic_guardiao_token_confere", { p_token: tokenCron });
+        if (ec) {
+          console.error(LOG, "ic_guardiao_token_confere falhou:", ec.message);
+          return json({ ok: false, erro: "erro_interno" }, 500);
+        }
+        ok = confere === true;
+      }
+      if (!ok) return json({ ok: false, erro: "nao_autorizado" }, 401);
       doCron = true;
     } else {
       const jwt = tokenDoHeader(req);

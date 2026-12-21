@@ -39,6 +39,7 @@
 --             65_ic_totem_base (ic_totem_agendamentos, ic_totem_exportacoes), 72 (ic_sistema_tem_acesso).
 -- ROLLBACK no fim do arquivo.
 --
+-- (Desde o SQL 78 basta o passo b: o token fica só no cofre; o passo a é opcional.)
 -- Depois de aplicar, para o Guardião rodar sozinho (uma vez):
 --   a) segredo da função:  supabase secrets set IC_GUARDIAO_TOKEN=<valor longo e aleatório>
 --   b) o MESMO valor no cofre do banco:
