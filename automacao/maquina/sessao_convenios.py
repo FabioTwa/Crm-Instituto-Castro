@@ -28,6 +28,9 @@ Uso
   python sessao_convenios.py --oculto     sem janela
   python sessao_convenios.py --uma-vez    confere/loga cada portal uma vez e sai (teste)
   python sessao_convenios.py --uma-vez --portal porto   só um portal
+  python sessao_convenios.py --login-manual --portal porto
+      abre a janela do programa e espera (até 10 min) uma pessoa entrar à mão;
+      a sessão fica guardada no perfil e o programa só a mantém viva depois
 """
 import datetime as dt
 import json
@@ -40,7 +43,7 @@ import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.0.0"
+VERSAO = "1.1.0"
 FUSO = ZoneInfo("America/Sao_Paulo")
 
 PASTA = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "IC-Maquina"
@@ -255,6 +258,63 @@ def rejeitar_cookies(pagina, p):
         pass
 
 
+TEXTOS_FECHAR = ("Fechar", "Sair", "Entendi", "Ok", "OK", "Continuar", "Ciente", "Agora não", "Pular")
+
+
+def fechar_avisos(pagina):
+    """Fecha avisos/modais que o portal mostra ao entrar (só os visíveis).
+
+    Clica apenas em botões de dispensar (Fechar, Sair, Entendi, OK, X) dentro
+    de janelas de aviso; nunca em botões de ação do portal.
+    """
+    fechados = 0
+    for _ in range(6):  # no máximo 6 avisos em sequência
+        alvo = None
+        for dialogo in pagina.locator("[role='dialog'], [role='alertdialog'], .MuiDialog-root, .modal.show").all():
+            try:
+                if not dialogo.is_visible():
+                    continue
+            except Exception:
+                continue
+            for texto in TEXTOS_FECHAR:
+                b = dialogo.get_by_role("button", name=texto, exact=True)
+                if b.count() and b.first.is_visible():
+                    alvo = b.first
+                    break
+            if alvo is None:
+                b = dialogo.locator("button[aria-label*='fechar' i], button[aria-label*='close' i]")
+                if b.count() and b.first.is_visible():
+                    alvo = b.first
+            if alvo is not None:
+                break
+        if alvo is None:
+            break
+        time.sleep(random.uniform(1.0, 2.5))
+        try:
+            alvo.click()
+            fechados += 1
+        except Exception:
+            break
+        time.sleep(random.uniform(1.0, 2.0))
+    return fechados
+
+
+def erro_na_tela(pagina):
+    """Texto curto do erro que o portal mostrou no login (sem dado pessoal)."""
+    for sel in ("[role='alert']", ".Mui-error", "[class*='error' i]", "[class*='erro' i]", "[class*='toast' i]"):
+        try:
+            loc = pagina.locator(sel)
+            for i in range(min(loc.count(), 5)):
+                el = loc.nth(i)
+                if el.is_visible():
+                    t = " ".join(el.inner_text(timeout=2000).split())
+                    if t:
+                        return "".join(c for c in t if not c.isdigit())[:120]
+        except Exception:
+            pass
+    return ""
+
+
 def situacao(pagina, p):
     """'logado', 'login' ou 'indefinido'. Só olha a tela; não digita nada."""
     fim = time.time() + TEMPO_TELA
@@ -280,6 +340,7 @@ def conferir(pagina, p):
     pagina.goto(p["url"], wait_until="domcontentloaded")
     time.sleep(random.uniform(3, 6))
     rejeitar_cookies(pagina, p)
+    fechar_avisos(pagina)
     return situacao(pagina, p)
 
 
@@ -319,11 +380,15 @@ def logar(pagina, cfg, sistema, p, motivo):
     time.sleep(random.uniform(6, 11))
     if tem_bloqueio(pagina):
         raise Parada(f"depois do login o portal {p['nome']} pediu captcha ou código de verificação")
+    fechar_avisos(pagina)
     estado = situacao(pagina, p)
     if estado == "login":
+        msg = erro_na_tela(pagina)
         raise Parada(
-            f"o portal {p['nome']} recusou o login (senha errada, usuário bloqueado, "
-            "acesso removido ou verificação anti-robô)")
+            f"o portal {p['nome']} recusou o login"
+            + (f' (mensagem do portal: "{msg}")' if msg else
+               " sem mensagem na tela (provável verificação anti-robô; se o login manual funciona, "
+               "entre uma vez à mão na janela do programa)"))
     if estado != "logado":
         raise Parada(f"depois do login o portal {p['nome']} abriu uma tela que o robô não reconhece")
 
@@ -395,6 +460,33 @@ def abrir(p, sistema, oculto):
     return ctx, pagina
 
 
+def login_manual(pw, cfg, sistema):
+    """Plano B quando o portal barra o login automático: a pessoa entra à mão."""
+    p = PORTAIS[sistema]
+    ctx, pagina = abrir(pw, sistema, False)
+    try:
+        if conferir(pagina, p) == "logado":
+            log(f"[{sistema}] já estava logado")
+            sinal(cfg, sistema, "logado")
+            return 0
+        log(f"[{sistema}] aguardando uma pessoa entrar à mão nesta janela (até 10 min)")
+        fim = time.time() + 600
+        while time.time() < fim:
+            time.sleep(10)
+            fechar_avisos(pagina)
+            if situacao(pagina, p) == "logado":
+                sinal(cfg, sistema, "logado")
+                log(f"[{sistema}] login manual feito; sessão guardada no perfil do programa")
+                return 0
+        log(f"[{sistema}] ninguém entrou em 10 min")
+        return 4
+    finally:
+        try:
+            ctx.close()
+        except Exception:
+            pass
+
+
 def main():
     oculto = "--oculto" in sys.argv
     uma_vez = "--uma-vez" in sys.argv
@@ -409,6 +501,13 @@ def main():
     if not portais:
         raise SystemExit("Nenhum portal ligado em 'portais' no config.json.")
     from playwright.sync_api import sync_playwright
+
+    if "--login-manual" in sys.argv:
+        if len(portais) != 1:
+            raise SystemExit("use --login-manual com --portal porto ou --portal amil")
+        with Trava():
+            with sync_playwright() as pw:
+                return login_manual(pw, cfg, portais[0])
 
     with Trava() as trava:
         log(f"programa dos convênios {VERSAO} iniciado ({', '.join(portais)})")
