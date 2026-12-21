@@ -32,7 +32,9 @@ const SITES = {
             // Totem e tablet da recepção de verdade (SQL 65 + função ic-totem): /totem-app e /totem-app/recepcao.
             'totem-sw.js',
             // Central de atendimento dentro da entrada única: as mesmas telas reais do ic-sistema.
-            'ic-sistema-usuarios.js', 'ic-sistema-real.js'],
+            'ic-sistema-usuarios.js', 'ic-sistema-real.js',
+            // Mesa do Diretor e Guardião (SQL 77): o mesmo módulo na Central e no Painel Geral.
+            'ic-mesa.js'],
         pastas: ['assets', 'totem-app'],
         indice: 'sites/crm/index.html',
         entradaUnica: true,
@@ -46,7 +48,7 @@ const SITES = {
     },
     sistema: {
         // Igual ao painel do administrador (ic-painel-admin.vercel.app), com login salvo no aparelho.
-        arquivos: ['favicon.ico', 'ic-sistema-login.js', 'ic-sistema-usuarios.js', 'ic-sistema-real.js'],
+        arquivos: ['favicon.ico', 'ic-sistema-login.js', 'ic-sistema-usuarios.js', 'ic-sistema-real.js', 'ic-mesa.js'],
         pastas: [],
         indice: 'sites/sistema/painel-administrador.html',
     },
