@@ -132,6 +132,8 @@ td b{color:var(--ink)}
 .hm div{padding:8px 2px;text-align:center;border-radius:5px;font-weight:600}
 .hm .x{background:none;color:var(--mu);font-weight:600}
 .big{font:600 clamp(40px,6vw,56px)/1 Inter,sans-serif;color:var(--acc2)}
+#ganho{font-size:clamp(28px,3.2vw,40px);line-height:1.1}
+#dprev:disabled,#dnext:disabled{opacity:.35;cursor:not-allowed}
 .flow{display:grid;gap:8px}
 .flow .r{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px}
 .flow .r b{text-align:right;color:var(--ink)}
@@ -727,8 +729,8 @@ $('#reinc').onclick=e=>{const a=e.target.closest('[data-pac]');if(a){pac=a.datas
 
 /* ---------- MESA DO DIRETOR (ic-mesa.js, SQL 77) ---------- */
 const isoSP=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(d);
-function dnPeriodo(){const hoje=new Date(),fim=isoSP(hoje),i=new Date(hoje);if(per=='dia')return{ini:fim,fim};if(per=='semana'){i.setDate(i.getDate()-6);return{ini:isoSP(i),fim}}return{ini:fim.slice(0,8)+'01',fim}}
-function rDono(){const raiz=$('#mesa-raiz');if(!raiz||!window.ICMesa)return;const sb=window.IC_SB;if(!sb){raiz.innerHTML='<div class="card"><p class="why">Entre com a sua conta para ver a Mesa do Diretor.</p></div>';return}const p=dnPeriodo();ICMesa.montar(raiz,{sb,ini:p.ini,fim:p.fim,unidade:marca=='MF'?'MF':'IC'})}
+function dnPeriodo(){const hoje=new Date(),fim=isoSP(hoje),i=new Date(hoje);if(per=='dia'){i.setDate(i.getDate()-6);return{ini:isoSP(i),fim,nota:'Em "Hoje" a Mesa mostra os últimos 7 dias: o dia de hoje só fecha às 23h50.'}}if(per=='semana'){i.setDate(i.getDate()-6);return{ini:isoSP(i),fim}}return{ini:fim.slice(0,8)+'01',fim}}
+function rDono(){const raiz=$('#mesa-raiz');if(!raiz||!window.ICMesa)return;const sb=window.IC_SB;if(!sb){raiz.innerHTML='<div class="card"><p class="why">Entre com a sua conta para ver a Mesa do Diretor.</p></div>';return}const p=dnPeriodo();ICMesa.montar(raiz,{sb,ini:p.ini,fim:p.fim,nota:p.nota||'',unidade:marca=='MF'?'MF':'IC'})}
 addEventListener('hashchange',()=>setTimeout(rDono,0));
 addEventListener('load',rDono); // os scripts com defer (ic-mesa.js) só existem depois do primeiro desenho
 

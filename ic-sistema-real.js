@@ -118,6 +118,21 @@
       return oa - ob || a.min - b.min;
     });
   }
+  // "Abrir o CRM": dentro da entrada única (crm.institutocastro.com.br) o login vale só para a aba,
+  // então o link troca de tela na própria aba (card do paciente, quando o servidor manda o id).
+  // Fora dela (ic-sistema.vercel.app), abre o CRM numa aba nova, como antes.
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function naEntradaUnica() {
+    try { return window.top !== window && window.top.location.origin === location.origin; } catch (e) { return false; }
+  }
+  function linkCrm(p) {
+    if (naEntradaUnica()) {
+      var h = p && p.card && UUID_RE.test(String(p.card)) ? '/#/card/' + p.card : '/#/acoes-do-dia';
+      return '<a class="btn s g" href="' + h + '" target="_top">Abrir o CRM</a>';
+    }
+    return '<a class="btn s g" href="https://crm.institutocastro.com.br/" target="_blank" rel="noopener">Abrir o CRM</a>';
+  }
+  function plural(n, um, varios) { n = Number(n) || 0; return num(n) + ' ' + (n === 1 ? um : varios); }
   function quem(p) { return (p.nome ? primeiro(p.nome) : 'Paciente') + (p.tel_final ? ' (final ' + p.tel_final + ')' : ''); }
 
   /* ---------- sistemas ---------- */
@@ -309,7 +324,7 @@
         '<b style="color:var(--ink)">' + esc(quem(p)) + '</b><span class="demo">desde ' + esc(p.quando) + '</span><span class="sp"></span>' +
         '<span class="tag ' + (p.min > 30 ? 'tg-bad' : 'tg-mu') + '">aberta ' + esc(haQuanto(p.min)) + '</span></div><p>' + esc(t[2]) + '</p>' +
         '<div class="top"><span class="demo">Origem: WhatsApp (Jully) · dar baixa no CRM</span><span class="sp"></span><div class="ac">' +
-        '<a class="btn s g" href="https://crm.institutocastro.com.br/" target="_blank" rel="noopener">Abrir o CRM</a></div></div></div>';
+        linkCrm(p) + '</div></div></div>';
     }).join('') : '<div class="card">Nada pendente aqui.</div>';
 
     var j = (D && D.jully) || {}, conf = 0;
@@ -432,6 +447,8 @@
       o.ag += x.total; if (/atendid/i.test(x.status)) o.comp += x.total;
     });
     var desde = H && H.sc_leads_desde ? ddmm(H.sc_leads_desde) : '';
+    var thc = $('#ftb') && $('#ftb').closest('table') && $('#ftb').closest('table').querySelector('thead th:last-child');
+    if (thc) thc.textContent = 'Peso nos contatos';   // a barra mostra a fatia de cada origem, não a conversão
     $('#ftb').innerHTML = O.length ? O.map(function (o) {
       var n = NOME[String(o.origem).toLowerCase()] || o.origem, sl = SL[String(o.origem).toLowerCase()] || { ag: 0, comp: 0 };
       return '<tr><td><b>' + esc(n) + '</b></td><td>' + o.total + '</td><td>—</td><td>' + sl.ag + '</td><td>' + sl.comp + '</td><td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="width:90px;flex:none"><i style="width:' +
@@ -460,7 +477,7 @@
     var h2 = $('#funil') && $('#funil').closest('.card').querySelector('h2'); if (h2) h2.textContent = 'Cards por etapa no CRM agora';
     var j = (D && D.jully) || {};
     $('#funil').innerHTML = (E.length ? E.map(function (e) { return barra(e.etapa, e.total, mx, 'var(--acc)'); }).join('') : vazio('Sem cards.')) +
-      '<p class="why">Últimos 7 dias: ' + num(j.recebidas_7d) + ' mensagens de pacientes, ' + num(j.jully_7d) + ' da Jully e ' + num(j.equipe_7d) + ' da equipe, em ' + num(j.conversas_7d) + ' conversa(s).' +
+      '<p class="why">Últimos 7 dias: ' + plural(j.recebidas_7d, 'mensagem de paciente', 'mensagens de pacientes') + ', ' + num(j.jully_7d) + ' da Jully e ' + num(j.equipe_7d) + ' da equipe, em ' + plural(j.conversas_7d, 'conversa', 'conversas') + '.' +
       (H && H.jully_ia && H.jully_ia.respostas_30d ? ' Em 30 dias a Jully gerou ' + num(H.jully_ia.respostas_30d) + ' respostas, em média em ' +
         (H.jully_ia.latencia_media_ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s cada.' : '') + '</p>';
     var robo = $('#robo'); if (robo) robo.innerHTML = '<tr><td colspan="5"><span class="demo">O robô que grava o agendamento no Support Clinic ainda não está ligado. Hoje a Jully passa o pedido para o time lançar.</span></td></tr>';
@@ -584,8 +601,6 @@
     desenhando = true;
     try {
       rTopo(); rHoje(); rPend(); rPac(); rAg(); rPM(); rFun(); rJully(); rRest(); rMed(); rSis(); rFaltas(); marcarPrevia();
-      if (aplicaDono() && window.ICP && window.ICP.rDono) window.ICP.rDono();
-      posDono();
     } catch (e) {
       if (window.console) console.error('[ic-sistema-real]', e);
     } finally { desenhando = false; }

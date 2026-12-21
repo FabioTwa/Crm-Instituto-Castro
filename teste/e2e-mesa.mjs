@@ -179,6 +179,15 @@ console.log('Central: aba Mesa do Diretor');
     await pg.waitForFunction((n) => __chamadas.filter((c) => c.nome === 'ic_mesa').length > n, antes);
     const ult = await pg.evaluate(() => __chamadas.filter((c) => c.nome === 'ic_mesa').pop().args);
     ok(ult.p_fim === hoje && ult.p_inicio < hoje, `"7 dias" pede o período de 7 dias (${ult.p_inicio} a ${ult.p_fim})`);
+    // "Hoje": o dia só fecha às 23h50, então a Mesa usa os últimos 7 dias e avisa (antes ficava toda zerada)
+    const antes2 = await pg.evaluate(() => __chamadas.filter((c) => c.nome === 'ic_mesa').length);
+    await pg.locator('#perSeg button[data-p="dia"]').click();
+    await pg.waitForFunction((n) => __chamadas.filter((c) => c.nome === 'ic_mesa').length > n, antes2);
+    const ult2 = await pg.evaluate(() => __chamadas.filter((c) => c.nome === 'ic_mesa').pop().args);
+    ok(ult2.p_fim === hoje && ult2.p_inicio < hoje, `"Hoje" pede os últimos 7 dias (${ult2.p_inicio} a ${ult2.p_fim})`);
+    await pg.waitForFunction(() => /a Mesa mostra os últimos 7 dias/.test(document.querySelector('#v-dono').innerText));
+    ok(true, '"Hoje" avisa que mostra os últimos 7 dias');
+    await pg.locator('#perSeg button[data-p="semana"]').click();
     await print(pg, 'central-mesa-desktop.png');
     await pg.locator('#v-dono').evaluate((e) => e.scrollIntoView());
     await ctx.close();
