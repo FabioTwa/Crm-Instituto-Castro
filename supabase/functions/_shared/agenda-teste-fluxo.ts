@@ -21,6 +21,7 @@ import { canalDaCasa } from "./aviso-interno.ts";
 import { enviarTextoCanal } from "./whatsapp-envio.ts";
 import { enviarTextoZapi, lerMensagemZapi, msLeitura, segundosDigitando } from "./zapi.ts";
 import { partesNoFuso } from "./horario.ts";
+import { conferirPortoWS } from "./porto-ws.ts";
 
 type Supa = SupabaseClient<any, "public", any>;
 
@@ -152,6 +153,8 @@ type Estado = {
   historico: Consulta[];
   nome: string | null;
   convenios: { operadora: string; status: string; carteirinha_final: string }[];
+  // SQL 80: crm_ia_config.porto_ws_ligado = true -> Porto conferida de verdade.
+  portoReal: boolean;
 };
 
 function soConsultaDoPaciente(e: Estado, id: unknown): Consulta | null {
@@ -174,11 +177,19 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
   }
 
   if (nome === "conferir_convenio") {
-    const r = conferirConvenioTeste(String(input?.operadora || ""), String(input?.carteirinha || ""), input?.plano ? String(input.plano) : null);
-    const final = soDigitos(String(input?.carteirinha || "")).slice(-4);
+    const operadora = String(input?.operadora || "");
+    const carteirinha = String(input?.carteirinha || "");
+    const real = e.portoReal && chaveOperadora(operadora) === "porto";
+    const r = real
+      ? await conferirPortoWS(e.sb, carteirinha, `agenda_teste:${e.tel}`)
+      : conferirConvenioTeste(operadora, carteirinha, input?.plano ? String(input.plano) : null);
+    const final = soDigitos(carteirinha).slice(-4);
     e.convenios.push({ operadora: r.operadora, status: r.status, carteirinha_final: final });
-    await gravarMensagem(e.sb, e.tel, "ferramenta", `convênio ${r.operadora}: ${r.status}`, {
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `convênio ${r.operadora}: ${r.status}${real ? " (Porto, webservice)" : ""}`, {
       ferramenta: nome, operadora: r.operadora, plano: input?.plano ?? null, carteirinha_final: final, resultado: r.status,
+      real,
+      // Só quando a Porto não respondeu: a nova conferência automática precisa do número.
+      ...(real && r.status === "portal_indisponivel" ? { carteirinha_repescagem: soDigitos(carteirinha) } : {}),
     });
     return r as unknown as Record<string, unknown>;
   }
@@ -544,7 +555,7 @@ async function responderAgora(
   });
 
   // 5) IA com ferramentas.
-  const estado: Estado = { sb, tel, agora, profs, historico, nome, convenios };
+  const estado: Estado = { sb, tel, agora, profs, historico, nome, convenios, portoReal: cfg.porto_ws_ligado === "true" && !simular };
   const inicio = Date.now();
   const ia = await responderComIA(estado, cfg, sistema, conversa);
   const latencia = Date.now() - inicio;
@@ -639,11 +650,16 @@ async function conveniosPendentes(sb: Supa, cfg: Record<string, string>, lista: 
   let feitas = 0;
   for (const [tel, l] of ultima) {
     if (l.dados?.resultado !== "portal_indisponivel" || String(l.criado_em) > ate) continue;
-    const r = conferirDeNovoTeste(String(l.dados?.operadora || ""));
+    const real = cfg.porto_ws_ligado === "true" && l.dados?.real === true && chaveOperadora(String(l.dados?.operadora || "")) === "porto";
+    if (l.dados?.real === true && !real) continue; // desligado no meio: não simula em cima de uma consulta real
+    const r = real
+      ? await conferirPortoWS(sb, String(l.dados?.carteirinha_repescagem || ""), `agenda_teste:${tel}:repescagem`)
+      : conferirDeNovoTeste(String(l.dados?.operadora || ""));
     // Grava antes de responder: a proxima rodada ja ve a conferencia nova e nao repete.
     const id = await gravarMensagem(sb, tel, "ferramenta", `convênio ${r.operadora}: ${r.status} (nova conferência)`, {
       ferramenta: "conferir_convenio", operadora: r.operadora, plano: l.dados?.plano ?? null,
-      carteirinha_final: l.dados?.carteirinha_final ?? "", resultado: r.status, repescagem_de: l.id,
+      carteirinha_final: l.dados?.carteirinha_final ?? "", resultado: r.status, repescagem_de: l.id, real,
+      ...(real && r.status === "portal_indisponivel" ? { carteirinha_repescagem: l.dados?.carteirinha_repescagem } : {}),
     });
     if (id === null) continue;
     await responderAgora(sb, cfg, tel, profs, null, "", false,
