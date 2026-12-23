@@ -2,7 +2,7 @@
 // Guarda as telas no aparelho para abrirem SEM internet. Chamadas ao servidor
 // (Supabase) nunca passam pelo cache: os dados ficam no IndexedDB do app.
 // Fica na raiz do site para cobrir /totem-app (o site usa URLs sem barra no fim).
-const VERSAO = 'ic-totem-v1';
+const VERSAO = 'ic-totem-v6';
 const TELAS = [
   '/totem-app',
   '/totem-app/recepcao',
@@ -10,6 +10,7 @@ const TELAS = [
   '/totem-app/totem.js',
   '/totem-app/recepcao.js',
   '/totem-app/qr.js',
+  '/totem-app/logo-instituto-castro.svg',
   '/totem-app/manifest.webmanifest',
   '/config.js',
 ];
@@ -18,7 +19,8 @@ const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(VERSAO);
-    await c.addAll(TELAS);
+    // Um por um: cada site publicado (CRM, totem, sistema) tem só parte destas telas.
+    await Promise.all(TELAS.map((t) => c.add(t).catch(() => {})));
     try { await c.add(new Request(SUPABASE_JS, { mode: 'cors' })); } catch (_) { /* o tablet tenta de novo depois */ }
     await self.skipWaiting();
   })());

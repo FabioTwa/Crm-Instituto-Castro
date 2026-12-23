@@ -34,9 +34,26 @@
     liberado: ['Liberado', 'g'], em_consulta: ['Em consulta', 'b']
   };
   function st(p) { return p.checkin ? p.checkin.status : 'nao'; }
+  // Sem check-in pelo totem/recepção, mostra o status do Support Clinic (SQL 76), quando houver.
+  var SC = {
+    sc_atendimento: ['Em atendimento (Support Clinic)', 'b'], sc_espera: ['Na sala de espera (Support Clinic)', 'b'],
+    sc_atendido: ['Atendido (Support Clinic)', 'g'], sc_atrasado: ['Atrasado', 'a']
+  };
+  function sc(p) {
+    if (p.checkin) return null;
+    var ss = (p.consultas || []).map(function (c) { return String(c.status_sc || '').toLowerCase(); });
+    if (ss.some(function (x) { return x.indexOf('em atendimento') >= 0; })) return 'sc_atendimento';
+    if (ss.some(function (x) { return x.indexOf('espera') >= 0; })) return 'sc_espera';
+    if (ss.length && ss.every(function (x) { return x.indexOf('atendido') >= 0; })) return 'sc_atendido';
+    if (ss.some(function (x) { return x.indexOf('atrasad') >= 0; })) return 'sc_atrasado';
+    if (ss.some(function (x) { return x.indexOf('atendido') >= 0; })) return 'sc_atendimento';
+    return null;
+  }
+  function rotulo(p) { var k = sc(p); return k ? SC[k] : ST[st(p)]; }
+  function chegou(p) { var k = sc(p); return st(p) !== 'nao' || (k && k !== 'sc_atrasado'); }
 
   function telaLogin(msg) {
-    document.body.innerHTML = '<div class="cfg"><h1>Recepção · login</h1><p>Use o usuário do CRM. O login fica salvo neste tablet.</p>' +
+    document.body.innerHTML = '<div class="cfg"><img class="logo-cfg" src="/totem-app/logo-instituto-castro.svg" alt="Instituto Castro"><h1>Recepção · login</h1><p>Use o usuário do CRM. O login fica salvo neste tablet.</p>' +
       '<input id="le" type="email" autocomplete="username" placeholder="E-mail">' +
       '<input id="ls" type="password" autocomplete="current-password" placeholder="Senha">' +
       (msg ? '<p class="e">' + esc(msg) + '</p>' : '') + '<button class="bt" id="lok">Entrar</button></div>';
@@ -50,7 +67,14 @@
   async function atualizar() {
     var r = await sb.rpc('ic_totem_recepcao_dia');
     if (r.error) {
-      if (r.error.code === '42501') return telaLogin();
+      if (r.error.code === '42501') {
+        // Sem login ou sem acesso à recepção (SQL 72): volta ao login explicando.
+        if (/recep/i.test(r.error.message || '')) {
+          await sb.auth.signOut({ scope: 'local' }).catch(function () {});
+          return telaLogin('Este usuário não tem acesso à recepção. Fale com o administrador.');
+        }
+        return telaLogin();
+      }
       if (!semRedeDesde) semRedeDesde = new Date().toISOString();
       if (!D) { try { D = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) { D = null; } }
     } else {
@@ -71,7 +95,7 @@
   }
 
   function linha(p) {
-    var s = ST[st(p)];
+    var s = rotulo(p);
     return '<button class="rw ' + (R.sel === p.chave ? 'sel' : '') + '" data-p="' + esc(p.chave) + '">' +
       '<b>' + esc(curto(p.nome)) + (p.consultas.length > 1 ? '<small>' + p.consultas.length + ' consultas hoje</small>' : '') + '</b>' +
       '<span class="h">' + hfmt(p.consultas[0].hora) + '</span>' +
@@ -84,7 +108,7 @@
     if (!D) { $('#rl').innerHTML = '<p class="empty">Carregando…</p>'; return; }
     faixas();
     var ps = D.pacientes || [];
-    var ch = ps.filter(function (p) { return st(p) !== 'nao'; }).length;
+    var ch = ps.filter(chegou).length;
     var tk = ps.filter(function (p) { return st(p) === 'token_pendente'; }).length;
     var av = (D.avisos || []).length;
     $('#rinfo').textContent = 'Recepção · ' + ch + ' de ' + ps.length + ' chegaram · agenda de ' + (D.agenda_de ? new Date(D.agenda_de).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca');
@@ -93,7 +117,7 @@
     $('#rtit').textContent = T.filter(function (t) { return t[0] === R.tab; })[0][1];
     var h = '';
     if (R.tab === 'cheg') {
-      var l = ps.filter(function (p) { return st(p) !== 'nao'; }).concat(ps.filter(function (p) { return st(p) === 'nao'; }));
+      var l = ps.filter(chegou).concat(ps.filter(function (p) { return !chegou(p); }));
       h = l.length ? cab + l.map(linha).join('') : '<p class="empty">Nenhum paciente na agenda de hoje.</p>';
     } else if (R.tab === 'tok') {
       var t2 = ps.filter(function (p) { return st(p) === 'token_pendente'; });
@@ -121,7 +145,7 @@
     if (!p) { s.classList.remove('on'); s.innerHTML = ''; return; }
     s.classList.add('on');
     var est = st(p);
-    var h = '<button class="x" data-x="1" aria-label="Fechar">×</button><p class="tk" style="font-size:12px">' + esc(p.convenio || '') + ' · ' + ST[est][0] + '</p>' +
+    var h = '<button class="x" data-x="1" aria-label="Fechar">×</button><p class="tk" style="font-size:12px">' + esc(p.convenio || '') + ' · ' + rotulo(p)[0] + '</p>' +
       '<h3>' + esc(p.nome) + '</h3><p>' + p.consultas.map(function (c) { return hfmt(c.hora) + ' · ' + esc(c.especialidade || 'Consulta') + (c.profissional ? ' (' + esc(c.profissional) + ')' : ''); }).join('<br>') + '</p>' +
       '<p>Telefone: ' + esc(p.telefone || '—') + (p.checkin ? '<br>Check-in ' + (p.checkin.via === 'totem' ? 'no totem' : 'na recepção') + ' às ' + hm(p.checkin.feito_em) + (p.checkin.offline ? ' (sem internet)' : '') : '') + '</p>';
     if (R.modo === 'cad') {
@@ -180,6 +204,15 @@
     }
   });
 
+  // Sair: tira o login salvo neste tablet e volta à tela de login.
+  var btSair = $('#rsair');
+  if (btSair) btSair.addEventListener('click', async function () {
+    if (!window.confirm('Sair da recepção neste tablet? Vai ser preciso entrar de novo com e-mail e senha.')) return;
+    await sb.auth.signOut({ scope: 'local' }).catch(function () {});
+    try { localStorage.removeItem(CACHE); } catch (e) { /* sem acesso */ }
+    location.reload();
+  });
+
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/totem-sw.js', { scope: '/totem-app' }).catch(function () {});
   sb.auth.getSession().then(function (r) {
     if (!r.data || !r.data.session) {
@@ -189,5 +222,7 @@
     }
     atualizar();
     setInterval(atualizar, 20000);
+    // Tablet voltou da tela apagada: atualiza na hora, sem esperar o próximo ciclo.
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) atualizar(); });
   }).catch(function () { atualizar(); });
 })();

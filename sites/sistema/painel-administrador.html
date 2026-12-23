@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="only light">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.ico">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<script src="/config.js"></script>
+<script src="/ic-sistema-login.js"></script>
+<script defer src="/ic-sistema-usuarios.js"></script>
+<script defer src="/ic-mesa.js"></script>
+<script defer src="/ic-sistema-real.js"></script>
+<title>Central de Atendimento · Painel</title>
+<meta name="claude:search" content="Prévia navegável do painel do administrador de uma central de atendimento de clínica. Mostra o dia em tempo real, pendências e urgências, agenda de vários médicos, médicos por unidade, agendamentos feitos por uma assistente virtual no WhatsApp, faltas por faixa de horário, recepção e totens, pós-consulta, robôs e um assistente que responde perguntas sobre os dados. Visual branco e azul petróleo com menu lateral escuro, como um sistema de gestão (dashboard) pronto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root,:root[data-theme=dark]{color-scheme:only light;
+--bg:#F9F9FE;--card:#FFFFFF;--ink:#0E0E25;--tx:#5F5F5F;--mu:#727586;
+--line:#2C2C771A;--nav:#0E0E25;--ice:#F3FBFF;--cardl:#F3FEFF;--acc:#0294AD;--acc2:#2D6298;--accs:#0294AD17;
+--ok:#4F8A2B;--oks:#A3CC8333;--wa:#A86A12;--was:#B7791F1C;--bad:#C02B0A;--bads:#C02B0A14;--off:#EEF0F6}
+html,body{background:#F9F9FE!important}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Manrope,Inter,sans-serif;color:var(--ink);margin:0;line-height:1.15}
+h1{font-size:clamp(24px,3vw,32px);font-weight:600}
+.eb{display:block;font:700 12px Manrope,sans-serif;color:var(--acc2);text-transform:uppercase;letter-spacing:2px;margin-bottom:6px}
+h2{font-size:18px;font-weight:700}
+h3{font-size:15px;font-weight:700}
+p{margin:0}
+button,input,select{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100%}
+nav{background:var(--ice);border-right:2px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto}
+nav .brand{font:700 12px Manrope;color:var(--acc2);padding:4px 12px 14px;text-transform:uppercase;letter-spacing:2px}
+nav a{display:flex;align-items:center;gap:10px;color:var(--acc2);text-decoration:none;padding:10px 12px;border-radius:10px;min-height:44px;font:600 13px/1.3 Manrope,sans-serif;text-transform:uppercase;letter-spacing:1px;border-left:3px solid transparent}
+nav a:hover{background:var(--cardl)}
+nav a.on{background:var(--card);color:var(--acc);border-left-color:var(--acc)}
+nav a .n{margin-left:auto;background:#C02B0A;color:#fff;border-radius:99px;font-size:12px;padding:1px 8px;font-weight:600}
+
+nav .sep{height:2px;background:var(--line);margin:10px 8px}
+nav svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px max(2.5vw,16px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header img{height:38px;width:auto;background:#fff;border-radius:8px;padding:2px 6px}
+header .t{font:700 14px Manrope;color:var(--ink)}
+header .t span{display:block;font:500 13px Inter;color:var(--mu)}
+header .sp{flex:1}
+.seg{display:inline-flex;background:var(--off);border-radius:99px;padding:3px}
+.seg button{border:0;background:none;color:var(--tx);padding:8px 14px;border-radius:99px;min-height:38px;font-weight:600;font-size:14px}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:99px;padding:3px 10px;white-space:nowrap}
+.tg-ok{background:var(--oks);color:var(--ok)}.tg-wa{background:var(--was);color:var(--wa)}.tg-bad{background:var(--bads);color:var(--bad)}.tg-ac{background:var(--accs);color:var(--acc)}.tg-mu{background:var(--off);color:var(--mu)}
+.demo{font-size:13px;color:var(--mu)}
+main{padding:22px max(2.5vw,16px) 60px;max-width:1320px}
+.vh{display:flex;align-items:flex-end;gap:12px 24px;flex-wrap:wrap;margin-bottom:18px}
+.vh p{max-width:70ch;margin-top:6px}
+.vh .sp{flex:1}
+.why{font-size:13px;color:var(--mu);margin-top:6px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:18px}
+.card>h2,.card>.hd{margin-bottom:12px}
+.hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hd .sp{flex:1}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:14px 16px}
+.kpi b{display:block;font:600 32px/1.1 Inter,sans-serif;color:var(--acc2);margin:4px 0 2px}
+.kpi small{font-size:13px;color:var(--mu)}
+.kpi.hot{background:var(--bads);border-color:#C02B0A40;border-radius:20px 0}.kpi.hot b,.kpi.hot .l{color:var(--bad)}
+.kpi .l{font:600 13px Manrope,sans-serif;color:var(--ink)}
+.bars{display:grid;grid-template-columns:44px minmax(0,1fr);gap:6px 10px;align-items:center;font-size:13px}
+.bar{height:22px;background:var(--off);border-radius:6px;position:relative;overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.now{outline:2px solid var(--acc);outline-offset:2px}
+.list{display:grid;gap:10px}
+.it{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:12px;border:2px solid var(--line);border-radius:10px;background:var(--card)}
+.it .ic{width:10px;height:10px;border-radius:50%;margin-top:6px}
+.it b{color:var(--ink)}
+.it .m{font-size:13px;color:var(--mu)}
+.feed{display:grid;gap:0}
+.fe{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.fe:last-child{border:0}
+.fe time{font-weight:600;color:var(--ink);font-size:13px}
+.stat{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font-family:Manrope,sans-serif;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:9px 16px;min-height:44px;font-weight:600;font-size:14px}
+.btn.p{background:var(--acc);border:3px solid #F9F9FEBF;color:#fff}.btn.p:hover{background:var(--acc2)}
+.btn.g{color:#2D6298;border-color:#2D629866}
+.btn.r{color:var(--bad);border-color:currentColor;background:none}
+.btn.s{min-height:36px;padding:6px 12px;font-size:13px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px}
+.tabs button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:99px;padding:8px 14px;min-height:40px;font-weight:600;font-size:14px}
+.tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.pd{border:2px solid var(--line);border-left-width:4px;border-radius:10px;padding:14px;background:var(--card);display:grid;gap:8px}
+.pd .top{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pd .top .sp{flex:1}
+.pd .ac{display:flex;gap:8px;flex-wrap:wrap}
+.tl{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--mu)}
+.tl span::after{content:"›";margin-left:6px}
+.tl span:last-child::after{content:""}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mu);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td b{color:var(--ink)}
+.ag{display:grid;gap:3px;font-size:12.5px;min-width:720px}
+.ag .h{font-weight:700;color:var(--ink);padding:6px 4px;font-size:13px;line-height:1.25}
+.ag .h small{display:block;font-weight:500;color:var(--mu);font-size:12px}
+.ag .hr{color:var(--mu);font-weight:600;padding:5px 2px;text-align:right}
+.sl{border-radius:6px;padding:5px 7px;border:0;text-align:left;color:var(--ink);background:var(--off);min-height:30px;font-size:12.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl.livre{background:none;border:1px dashed var(--line);color:var(--mu)}
+.sl.ag1{background:var(--accs)}
+.sl.conf{background:#2D629824;}
+.sl.chk{background:var(--oks);color:var(--ok);font-weight:600}
+.sl.falta{background:var(--bads);color:var(--bad);font-weight:600}
+.sl.enc{background:var(--was);color:var(--wa);font-weight:600}
+.sl.bl{background:repeating-linear-gradient(135deg,var(--off) 0 6px,transparent 6px 12px);color:var(--mu)}
+.sl.al{background:none;color:var(--mu);font-style:italic}
+.sl.nowrow{box-shadow:inset 0 0 0 2px var(--acc)}
+.det{margin-top:12px;padding:12px;border-radius:12px;background:var(--accs);font-size:14px;color:var(--ink);display:none}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chk2{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:44px;cursor:pointer;background:var(--card);font-weight:600;font-size:14px;color:var(--ink)}
+.chk2 input{width:18px;height:18px;accent-color:#0294AD}
+.sw{width:46px;height:26px;border-radius:99px;border:0;background:var(--off);position:relative;flex:none;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:left .15s}
+.sw.on{background:var(--acc)}.sw.on::after{left:23px}
+.hm{display:grid;grid-template-columns:44px repeat(11,minmax(0,1fr));gap:3px;font-size:12px;min-width:640px}
+.hm div{padding:8px 2px;text-align:center;border-radius:5px;font-weight:600}
+.hm .x{background:none;color:var(--mu);font-weight:600}
+.big{font:600 clamp(40px,6vw,56px)/1 Inter,sans-serif;color:var(--acc2)}
+#ganho{font-size:clamp(28px,3.2vw,40px);line-height:1.1}
+#dprev:disabled,#dnext:disabled{opacity:.35;cursor:not-allowed}
+.flow{display:grid;gap:8px}
+.flow .r{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px}
+.flow .r b{text-align:right;color:var(--ink)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.chat{display:grid;gap:10px;max-height:460px;overflow-y:auto;padding:4px}
+.msg{max-width:80%;padding:10px 14px;border-radius:14px;font-size:14.5px}
+.msg.u{justify-self:end;background:var(--acc);color:#fff;border-bottom-right-radius:4px}
+.msg.a{background:var(--off);color:var(--ink);border-bottom-left-radius:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],input[type=number],select{font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
+.dlg{position:fixed;inset:0;background:#0E0E2599;display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.dlg.on{display:flex}
+.dlg .box{background:var(--card);border-radius:18px;max-width:560px;width:100%;padding:22px;display:grid;gap:14px;max-height:90vh;overflow:auto}
+.wa{background:#E7F6EF;border-radius:12px;padding:12px 14px;font-size:14px;color:var(--ink);white-space:pre-line}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--nav);color:#fff;padding:12px 18px;border-radius:12px;display:none;gap:14px;align-items:center;z-index:30;font-size:14px;max-width:calc(100% - 32px)}
+.toast.on{display:flex}
+.toast button{background:none;border:0;color:#7FD6E4;font-weight:700}
+.map{display:grid;gap:8px}
+.map .r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,190px);gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.map .r a{color:var(--acc);font-weight:600;text-decoration:none}
+.v{display:none}.v.on{display:block}
+@media(max-width:1100px){#pacGrid,#fgrid{grid-template-columns:minmax(0,1fr)!important}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}nav{position:sticky;top:0;height:auto;display:flex;overflow-x:auto;padding:8px;gap:4px;z-index:6;border-right:0;border-bottom:2px solid var(--line)}nav .brand,nav .sep{display:none}nav a{flex:none;padding:8px 12px;border-left:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0}nav a.on{border-bottom-color:var(--acc)}header{position:static}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.it{grid-template-columns:auto minmax(0,1fr)}.it>:last-child{grid-column:2}.flow .r{grid-template-columns:minmax(0,1fr) 44px}.flow .r .bar{grid-column:1/-1;grid-row:2}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mu);font-size:12px}.stack td:empty{display:none}}
+@media print{nav,.toast,.dlg,#gform,.seg,#dprev,#dnext{display:none!important}header{position:static}.v{display:block!important;break-before:page}#v-hoje{break-before:auto}.ag{min-width:0;font-size:9px}.ag .h{font-size:9.5px}.ag .h small{font-size:8.5px}.sl{font-size:8.5px;padding:3px 4px;min-height:20px}.hm{min-width:0;font-size:8.5px;grid-template-columns:30px repeat(11,minmax(0,1fr))}.hm div{padding:5px 0}.chat{max-height:none}.it,.pd,.kpi,.stack tr,.fe,.sl{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Telas técnicas (data-tecnico): guardadas para o futuro login técnico; quem trabalha no IC não vê. */
+html:not(.ic-tecnico) [data-tecnico]{display:none!important}
+html:not(.ic-tecnico) .g2:has(>[data-tecnico]){grid-template-columns:minmax(0,1fr)}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="app">
+<nav id="nav" aria-label="Menu">
+  <div class="brand">Central de Atendimento</div>
+</nav>
+<div>
+<header>
+  <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAABTCAMAAAABUt06AAAAkFBMVEUAAAAnap1CUY8fm68naJwISm9XtccoZ5soZ5qt0pBYWFhWVlVWVlV3wtFWVlVGSo0IYnVDTYxCT40YmaeDydYUlKQ6q8AZmKuqz48GSmkISmwMKXZatcoAAP9bmqpTtMYA//9fuMlycjlZjXmlzYSnzofB3aIAf/8Zm8V4sr17xtBzwtGSuo6OzNH///9SiXWGkvRgAAAAMHRSTlMA+/n9Gfv9ZJz6Gl2k/csTEmOcGPqk/lcjX6kJGgH2nAFgBPdXovgCCg8vVP4fASUh8t9lAAAGRklEQVR42u3aCXPaOBQAYCvIlnwABgIpEEKOJm3abvf//7uVZFl6T4dtApnBs1FnWizr+Cw/ycI0Sb7SVzozrdZ3IzRPJmNTryYy3a3GZL6bNGm9Gp95TGprFmk1QvNIpuNqshmd2jOLwP555eafx2zipWufjscs2/jq656OT1k2OvV9lo1Pfcyi6jW95uCIqe+uOjgi6vWVKL/FBjqofrwO9Ov32ECH1PYRUxQJ/IwP7cFzUYBDcELl/w228BfVQc0145znOVQ/TbvVdv0oKkupqqSswJnZrIAHsKT5WKITVQlaUHVK0548cs15/g0MtIPOouFRWFgikABdVvIqzDCJwyJQqShmpW0BoZOinKE6sC9tBurfrtkZazARCzSaGJ2UdpwgBl0pkmB0Us5wfVC0NeevOuN9Ou1WryLoqoToGYrBy6KNOc//bXJ+TTvVG7jigT6fK6FGMV18Gtqa8zbrtku9QY9xhC4rREPqi6K/A/TLXub8cxtGZ3qc0dYDTcSyqtAErz4rpl8B+s8OoINjvXHMDroEq5KY+AhwSXQOU1qr6IirN3c/kg50AdB41T4fPYuMdJ5uk2S/I3G1t1UqETqZwdVD/BmChoWcOjNYR8ReKKbzVAx1naYki6jvvcd/YR8N8iNYmcWaXcKHehmslDzjQnAaoDpyRQ2teAZt1Yh8vL+aXShQ/0lFfGxTmR58dcw8X8g0BwN2mLcJFtPl9IGXbF7hdqBqosas+u0hTXfJLg2rnyLk5U2Tlgubp7NubFaxMHnye485MmmZLMHBwn45oiZ/MQ+pXwS61misnmaRYYa9Lw9u5sLvWRSb96KBEJWkAbW01mmbyNSop9HQwB256GU7zkvsG4BW1+YV9NRvLxgtp2OzhkyP7z2xgdu0ubocc4sNQKshoF4prH5TA51uU5AeGvVTbBLrNknbJnMvRV8Fb4otl23XbABaVtblCGm7wLNRmzFaqm+nv6MrD1fNcVrP9acGTcRlEPVXg6bykBDRIZP/3pBivuQyNZVkEtO4OWKUisZUeaYrig72VNUkelhMegmh5XT8FTVT1Y+SUdUmmSf2c9OvzeD2lL4BDDlsY61fXL4tzokdFjNoaRCd3rzHl3hAgGhl4dyimUHvuYcmAXRbwVY0PRxs94+isQh6Oe9D750hBGju4rrQZAjaampVIXVWD2V21pmekbY3kjFzQaejKUIztzMdm02Gj27mLvs4muLwSJiadhdAUz4hRl37ZhJTg3YOVEx7MfFNLqMumnh37Ay0/EW2ne3pbg/MRJtFfdqD9nIptR1SgnT9aNaHroV5AtaokDmiDqOZh65JWN2DZlG0Mls1a3d5OjjskktPRNfEXT5kzAxCF+3HGLr9qVA3W1s0QeZQYIfRzVpX+DHq3bAg+pG260IcvZ5AtRiYLRhoQjrVXWi8urHgDQuhCQfdRdAr+7JLn6/tQBMncToAbZ7ZzF+SnUsPok1n9RD0hExEdAA0IT3qDjRzSSF1F5q5BUBn9Rq+DlWndVAHzC6wG00xMaDuHGkWR+Pf7FXONjrQrjCINlFBwfKBN390CFqWiqFXa/dXqyY+SCyxHrSdf+165O4WnJDBaPFgZRxPi8DDxarX9RA0UHegOWP+w9uoO/YeDLbb/RhH78q33Wiw0YrHeSSe+CB0wnvRrdq8p6t70PwkNAucZT3ovse4Udt3i/tdN9puD09GJxxe9lloqYa/SWx70CyAZipRsLKZ+1JTlWpna30uOlmh9871B9AE9QOT/1XsQmgnbT+O1nNIJQI3qXh7/wno/YfRB7jrvRCaD0OLoT5xIuJR5ZhxZnggdB1H73ddS179cTQ/acmLzoZwqtMBD5d2AaP2qcF8FG+LHYJvmAagOY1/z8QB0v9ssTs3bk4F0KT9l7dP9sFos4ninPSGtBzqWIDAPTX17gF6GeMsH95E7kez+ICF1ZGV49Hfh9omfwTRbjE6GH3gHdv5UGI9G1O0b2tjmwTQTL9283qOou33B8pPMvu78lAtCr6Q2Ony6DlYKLx60NzpgA/5r3WU93yx1Wz5fo41rzSaJ6Hdu9pDubc3xfzT+KiGJ1AHJ6v5tf4nwuA7giFL5HWqaZKMTc1HZG7jelzmRs2SsaUVG5/5K/1v038+wnLBKtQ3FgAAAABJRU5ErkJggg==" alt="Instituto Castro">
+  <div class="t">Painel do administrador<span>Terça, 12/01/2027 · 14h10</span></div>
+  <div class="sp"></div>
+  <div class="seg" role="group" aria-label="Marca">
+    <button class="on" data-m="todas">Todas</button><button data-m="IC">Instituto Castro</button><button data-m="MF">Mais Femi</button>
+  </div>
+  <div class="seg" id="perSeg" role="group" aria-label="Período"><button class="on" data-p="dia">Hoje</button><button data-p="semana">7 dias</button><button data-p="mes">Mês</button></div>
+  <span class="tag tg-wa">Prévia com dados fictícios</span>
+</header>
+<main>
+
+<!-- HOJE -->
+<section class="v" id="v-hoje">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1 id="hojeT">Hoje na central</h1><p>Agendados, atendidos, faltas, espera e o que precisa de alguém. Use o período no topo para ver 7 dias ou o mês.</p></div><div class="sp"></div><button class="btn p" id="relBtn">Relatório do mês (PDF)</button></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="card" style="margin-bottom:16px"><div class="hd"><h2>Taxa de falta</h2><div class="sp"></div><span class="demo">Falta = não chegou até 15 min depois do horário (definição a fechar com o IC)</span></div><div class="flow" id="taxas"></div></div>
+  <div class="grid g2">
+    <div class="card">
+      <div class="hd"><h2>Consultas por hora (hoje)</h2><div class="sp"></div><span class="demo">Barra = agendados · verde chegou · vermelho faltou</span></div>
+      <div class="bars" id="horas"></div>
+    </div>
+    <div class="card">
+      <div class="hd"><h2>Precisa de você agora</h2><div class="sp"></div><a class="btn s g" href="#pendencias">Ver todas</a></div>
+      <div class="list" id="agora"></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>Acontecendo agora</h2><div class="feed" id="feed"></div></div>
+    <div class="card" data-tecnico><div class="hd"><h2>Sistemas</h2><div class="sp"></div><a class="btn s g" href="#sistema">Detalhes</a></div><div class="list" id="sis-mini"></div></div>
+  </div>
+</section>
+
+<!-- MESA DO DIRETOR (antigo Relatório do Dono; o endereço continua #dono) -->
+<section class="v" id="v-dono">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Mesa do Diretor</h1><p>Tudo o que move o Instituto, da primeira mensagem à consulta realizada.</p></div></div>
+  <div id="mesa-raiz"></div>
+</section>
+
+<!-- PENDÊNCIAS -->
+<section class="v" id="v-pendencias">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Pendências e risco</h1><p>Só aparece aqui o que precisa de uma pessoa decidir. O que o sistema resolve sozinho (Jully, robôs e dados que já temos) não vira pendência e fica só no histórico.</p></div></div>
+  <div class="tabs" id="ptabs"></div>
+  <div class="list" id="plist"></div>
+  <div class="card" style="margin-top:16px"><h2>Resolvidos sozinhos hoje</h2><p class="why">Não precisam de ninguém. Ficam aqui só para conferência.</p><div class="list" id="auto" style="margin-top:12px"></div></div>
+  <div class="card" style="margin-top:16px" id="guCard"></div>
+</section>
+
+<!-- PACIENTES -->
+<section class="v" id="v-pacientes">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Pacientes</h1><p>Tudo de um paciente num lugar só: consultas, faltas e motivos, convênio, lembretes, conversas com a Jully e documentos.</p></div></div>
+  <div class="grid" style="grid-template-columns:minmax(0,320px) minmax(0,1fr)" id="pacGrid">
+    <div class="card"><label for="pq" class="demo">Buscar por CPF, nome ou telefone</label><input type="text" id="pq" placeholder="Ex.: Carla, 482 ou 3318" style="width:100%;margin:6px 0 12px" autocomplete="off"><div class="list" id="plistp"></div></div>
+    <div id="ficha"></div>
+  </div>
+  <p class="why" style="margin-top:10px">Ficha completa só para quem tem permissão. Cada abertura fica registrada (quem, quando). O motivo da falta pode conter informação de saúde e segue a mesma restrição.</p>
+</section>
+
+<!-- POR MÉDICO -->
+<section class="v" id="v-pormedico">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Indicadores por médico</h1><p id="pmSub">Agendados, atendidos, faltas, espera, atraso e ocupação de cada profissional no período escolhido.</p></div></div>
+  <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Profissional</th><th>Agendados</th><th>Atendidos</th><th>Falta</th><th>Espera média</th><th>Atraso do médico</th><th>Ocupação</th><th>Encaixes</th></tr></thead><tbody id="pmtb"></tbody></table></div>
+  <p class="why" style="margin-top:10px">Espera e atraso só existem quando a recepção marca “chamado” no tablet. Ocupação = horários ocupados sobre a grade do médico.</p></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>Ocupação da agenda</h2><div class="flow" id="ocup" style="margin-top:12px"></div></div>
+    <div class="card"><h2>Quantos marcar a mais por faixa</h2><p class="why">Meta de 4 atendimentos por hora. Sugestão calculada pela falta média de cada faixa.</p><div class="list" id="sugest" style="margin-top:12px"></div></div>
+  </div>
+</section>
+
+<!-- FUNIL -->
+<section class="v" id="v-funil">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Origem, funil e convênios</h1><p>De onde vêm os pacientes, quantos chegam até a consulta, novos e retornos, e o peso de cada convênio.</p></div></div>
+  <div class="card"><div class="hd"><h2>Do contato à consulta, por origem</h2><div class="sp"></div><span class="demo" id="funSub"></span></div><div class="scroll"><table class="stack"><thead><tr><th>Origem</th><th>Contatos</th><th>Conversaram</th><th>Agendaram</th><th>Compareceram</th><th>Conversão</th></tr></thead><tbody id="ftb"></tbody></table></div></div>
+  <div class="grid g3" style="margin-top:16px" id="novret"></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>Convênios</h2><div class="flow" id="conv" style="margin-top:12px"></div><p class="why" style="margin-top:10px" id="convNeg"></p></div>
+    <div class="card"><h2>Retornos vencidos sem agendamento</h2><p class="why">Só para a equipe ver e decidir. A Jully não faz contato por conta própria.</p><div class="list" id="retv" style="margin-top:12px"></div></div>
+  </div>
+</section>
+
+<!-- AGENDA -->
+<section class="v" id="v-agenda">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Agenda dos médicos</h1><p>Todos os médicos do dia lado a lado, com quem agendou (Jully ou time), confirmação dos lembretes, chegada pelo totem e faltas.</p></div><div class="sp"></div>
+    <div class="row"><button class="btn s" id="dprev" aria-label="Dia anterior">‹</button><b id="dlabel" style="color:var(--ink)">Terça, 12/01</b><button class="btn s" id="dnext" aria-label="Próximo dia">›</button></div></div>
+  <div class="card"><div class="scroll"><div class="ag" id="agrid"></div></div><div class="det" id="adet"></div></div>
+  <div class="card" style="margin-top:16px">
+    <h2>Mesmo dia com mais de um especialista</h2>
+    <p class="why" style="margin-bottom:12px">É o que a Jully faz na conversa: cruza as agendas e oferece o dia em que todos encaixam. Aqui o time faz a mesma busca.</p>
+    <div class="chips" id="espc"></div>
+    <div style="margin-top:12px" class="list" id="espr"></div>
+  </div>
+</section>
+
+<!-- MÉDICOS -->
+<section class="v" id="v-medicos">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Médicos e unidades</h1><p>Cadastro por unidade, recepção onde o paciente aguarda, turnos do mês e o que a Jully pode oferecer. Médico desligado não é oferecido e a Jully avisa que ele não está atendendo.</p></div></div>
+  <div class="row" style="margin-bottom:12px"><button class="btn p" id="novoMed">Cadastrar profissional</button><span class="demo">As mudanças ficam salvas neste navegador (prévia).</span></div>
+  <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Profissional</th><th>Unidade</th><th>Recepção</th><th>Turnos do mês</th><th>Jully oferece</th><th>Situação</th><th></th></tr></thead><tbody id="mtb"></tbody></table></div>
+  <p class="why" style="margin-top:10px">Turnos que mudam todo mês: lidos da agenda do Support Clinic na exportação da madrugada, ou bloqueados aqui (a validar com a Juliana).</p></div>
+</section>
+
+<!-- JULLY -->
+<section class="v" id="v-jully">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Agendamentos da Jully</h1><p>Do primeiro “oi” até o agendamento lançado no Support Clinic, e os lembretes que reduzem as faltas.</p></div></div>
+  <div class="grid g2">
+    <div class="card"><h2>Funil de hoje</h2><div class="flow" id="funil" style="margin-top:12px"></div></div>
+    <div class="card"><h2>Regras que a Jully segue</h2><div class="list" id="regras" style="margin-top:12px"></div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><div class="hd"><h2>Robô no Support Clinic</h2><div class="sp"></div><span class="demo">Grava um a um, na hora do pedido; a Jully só confirma depois de gravado</span></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Pedido</th><th>Paciente</th><th>Consulta</th><th>Pagamento</th><th>Situação</th></tr></thead><tbody id="robo"></tbody></table></div></div>
+  <div class="card" style="margin-top:16px"><h2>Lembretes automáticos</h2><p class="why">Mensagens com modelo aprovado pela Meta. Quem pede para remarcar volta para a Jully.</p><div class="grid g3" id="lemb" style="margin-top:12px"></div></div>
+</section>
+
+<!-- FALTAS -->
+<section class="v" id="v-faltas">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Faltas</h1><p>Onde as faltas acontecem, por quê, e quanto vale reduzi-las. A Jully pergunta e registra o motivo de cada falta.</p></div></div>
+  <div class="grid g3" style="margin-bottom:16px">
+    <div class="card"><small class="demo">Linha de base (histórico)</small><div class="big">21,9%</div><p class="why">Taxa citada na reunião. Confirmar com o relatório do Support Clinic.</p></div>
+    <div class="card"><small class="demo">Este mês</small><div class="big" style="color:var(--acc)">16,8%</div><p class="why">Exemplo do que o painel mostrará depois dos lembretes.</p></div>
+    <div class="card"><small class="demo">Consultas por hora</small><div class="big">6 <span style="font-size:22px;color:var(--mu)">marcadas / 4 meta</span></div><p class="why">O mapa abaixo orienta quantos marcar a mais em cada faixa.</p></div>
+  </div>
+  <div class="card"><div class="hd"><h2>Faltas por dia e faixa de horário</h2><div class="sp"></div><span class="demo">Últimos 90 dias · exemplo</span></div><div class="scroll"><div class="hm" id="hm"></div></div>
+    <p class="why" style="margin-top:10px">Piores faixas hoje: 10h30 às 11h30 e 14h30 às 16h30. No almoço quase ninguém falta.</p></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>Motivos registrados</h2><div class="flow" id="motivos" style="margin-top:12px"></div><p class="why" style="margin-top:10px">Na próxima marcação na mesma faixa, a Jully lembra o motivo com leveza: “Da última vez você precisou levar seu filho na escola. Esse horário não atrapalha?”</p></div>
+    <div class="card"><h2>Quanto rende reduzir as faltas</h2>
+      <div class="grid" style="grid-template-columns:minmax(0,1fr);margin:12px 0">
+        <label>Meta de falta (%)<input type="number" id="mf" value="15" min="0" max="21.9" step="0.5" style="width:100%;margin-top:4px"></label>
+      </div>
+      <div class="big" id="ganho">+0 consultas por mês</div><p id="ganho2" class="why"></p>
+      <p class="why">Exemplo com base de 2.200 agendamentos por mês (a transcrição citou 2.800, a conferir). Sem valores em reais: a moeda é a consulta.</p>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>Quem mais falta</h2><p class="why">Pacientes com 2 faltas ou mais nos últimos 6 meses.</p><div class="list" id="reinc" style="margin-top:12px"></div></div>
+    <div class="card"><h2>Efeito dos lembretes</h2><div class="flow" id="eflem" style="margin-top:12px"></div><p class="demo" style="margin-top:8px">Exemplo do que o painel mostrará depois que os lembretes entrarem.</p></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>Antes e depois por médico</h2><div class="scroll"><table class="stack" style="margin-top:8px"><thead><tr><th>Profissional</th><th>Falta antes</th><th>Falta agora</th><th>Atraso médio do médico</th><th>Atraso médio do paciente</th></tr></thead><tbody id="porMed"></tbody></table></div></div>
+</section>
+
+<!-- RECEPÇÃO -->
+<section class="v" id="v-recepcao">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Recepção e totens</h1><p>Chegadas pelo totem (CPF), token do convênio pelo tablet e as exceções que precisam da recepção.</p></div></div>
+  <div class="kpis" id="rkpi"></div>
+  <div class="grid g2">
+    <div class="card"><h2>Chamam a recepção</h2><div class="list" id="ralert" style="margin-top:12px"></div></div>
+    <div class="card"><h2>Aparelhos</h2><div class="list" id="apar" style="margin-top:12px"></div></div>
+  </div>
+</section>
+
+<!-- PÓS -->
+<section class="v" id="v-pos">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Pós-consulta</h1><p>Declaração de horas, comprovante, receita e link do Support Clinic (Memed) pelo WhatsApp, sempre depois de a Jully confirmar a identidade.</p></div></div>
+  <div class="kpis" id="pkpi"></div>
+  <div class="card"><h2>Últimos pedidos</h2><div class="scroll"><table class="stack" style="margin-top:8px"><thead><tr><th>Hora</th><th>Paciente</th><th>Pedido</th><th>Origem</th><th>Situação</th></tr></thead><tbody id="ptb"></tbody></table></div></div>
+</section>
+
+<!-- TELEFONE -->
+<section class="v" id="v-telefone">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Telefone</h1><p>Ligações do call center transcritas, com resumo e o agendamento já pré-preenchido para o atendente conferir.</p></div><div class="sp"></div><span class="tag tg-wa">Depende do PABX novo (janeiro)</span></div>
+  <div class="kpis" id="tkpi"></div>
+  <div class="card"><h2>Últimas ligações</h2><div class="list" id="tlist" style="margin-top:12px"></div></div>
+</section>
+
+<!-- SISTEMA -->
+<!-- Técnica: fica fora do menu até existir o login técnico (ver TELAS_TECNICAS). -->
+<section class="v" id="v-sistema" data-tecnico>
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Robôs e conexões</h1><p>Se algo cair, a Jully volta sozinha para o fluxo com o time e o responsável é avisado. Aqui se vê o que está ligado e quando foi a última checagem.</p></div></div>
+  <div class="list" id="sis"></div>
+</section>
+
+<!-- GUARDIÃO -->
+<section class="v" id="v-guardiao">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>Guardião</h1><p>Pergunte sobre os dados da central em linguagem natural. Ele só responde com o que está no painel, sem dados clínicos.</p></div></div>
+  <div class="card">
+    <div class="chips" id="gq" style="margin-bottom:12px"></div>
+    <div class="chat" id="gchat"></div>
+    <form class="row" id="gform" style="margin-top:12px"><input type="text" id="gin" placeholder="Escreva uma pergunta" style="flex:1;min-width:200px" autocomplete="off"><button class="btn p">Perguntar</button></form>
+  </div>
+</section>
+
+<!-- SOBRE -->
+<section class="v" id="v-sobre">
+  <div class="vh"><div><span class="eb">Central de Atendimento</span><h1>De onde veio cada tela</h1><p>Cada item da análise “Painel do administrador do IC: o que deve ter” e da reunião de 14/12, e onde ele aparece neste painel.</p></div></div>
+  <div class="card"><div class="map" id="mapa"></div></div>
+  <div class="card" style="margin-top:16px"><h2>Decisões que mudam este painel</h2><div class="list" id="abertas" style="margin-top:12px"></div></div>
+</section>
+
+</main>
+</div>
+</div>
+
+<div class="dlg" id="dlg" role="dialog" aria-modal="true"><div class="box" id="dbox"></div></div>
+<div class="toast" id="toast"><span id="tmsg"></span><button id="tundo">Desfazer</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const ic={
+dono:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+hoje:'<path d="M3 12h4l3 8 4-16 3 8h4"/>',pendencias:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',agenda:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',medicos:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',jully:'<path d="M4 5h16v11H9l-5 4z"/>',faltas:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',recepcao:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',pos:'<path d="M6 2h9l4 4v16H6z"/><path d="M9 12h7M9 16h5"/>',telefone:'<path d="M5 3h4l2 5-3 2a11 11 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2"/>',sistema:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',guardiao:'<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>',pacientes:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.5 5.5"/>',pormedico:'<path d="M4 20V8M9 20V4M14 20v-9M19 20v-5"/>',funil:'<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',sobre:'<circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v6"/>'};
+// Telas técnicas: guardadas aqui, mas só aparecem quando a página tiver a classe "ic-tecnico"
+// (reservada para o login técnico, que ainda não existe). Quem trabalha no IC não vê.
+const TELAS_TECNICAS=['sistema'];
+const MODO_TECNICO=document.documentElement.classList.contains('ic-tecnico');
+const telaLiberada=k=>MODO_TECNICO||!TELAS_TECNICAS.includes(k);
+const VIEWS=[['hoje','Visão geral'],['dono','Mesa do Diretor'],['pendencias','Pendências e risco'],['pacientes','Pacientes'],['agenda','Agenda dos médicos'],['pormedico','Indicadores por médico'],['faltas','Faltas'],['funil','Origem e convênios'],['jully','Agendamentos da Jully'],['recepcao','Recepção e totens'],['medicos','Médicos e unidades'],['sistema','Robôs e conexões'],['guardiao','Guardião'],['pos','Pós-consulta'],['telefone','Telefone'],['sobre','De onde veio cada tela']].filter(v=>telaLiberada(v[0]));
+let marca='todas';
+
+/* ---------- dados fictícios ---------- */
+const MED=[
+{id:1,n:'Dra. Marina Alves',e:'Gastroenterologia',u:'IC',r:'Térreo',d:{1:'mt',2:'mt',3:'mt',4:'mt',5:'mt'},bl:[],ex:[],j:true,s:'on',fa:22.4,fn:16.1,am:6,ap:9},
+{id:2,n:'Dr. Paulo Reis',e:'Cirurgia bariátrica',u:'IC',r:'Superior',d:{2:'t',4:'t'},bl:[],ex:[],j:true,s:'on',fa:14.2,fn:11.0,am:14,ap:7},
+{id:3,n:'Dr. Henrique Lima',e:'Endocrinologia',u:'IC',r:'Superior',d:{1:'m',2:'m',3:'m',4:'m'},bl:[],ex:[],j:true,s:'on',fa:24.9,fn:18.3,am:4,ap:11},
+{id:4,n:'Dra. Camila Nunes',e:'Ginecologia',u:'MF',r:'Térreo',d:{2:'mt',4:'mt',5:'mt'},bl:[],ex:[],j:true,s:'on',fa:null,fn:19.5,am:8,ap:10},
+{id:5,n:'Renata Prado',e:'Psicologia',u:'IC',r:'Superior',d:{2:'m',4:'m'},bl:[],ex:[],j:true,s:'mes',fa:27.1,fn:21.0,am:2,ap:6},
+{id:6,n:'Bianca Souza',e:'Nutrição',u:'IC',r:'Superior',d:{2:'mt',3:'mt'},bl:[],ex:[],j:true,s:'on',fa:23.3,fn:17.2,am:3,ap:8},
+{id:7,n:'Dr. Otávio Martins',e:'Neurologia',u:'IC',r:'Térreo',d:{3:'m'},bl:[],ex:[],j:false,s:'on',fa:19.8,fn:17.9,am:11,ap:5},
+{id:8,n:'Dr. Rafael Duarte',e:'Cirurgia geral',u:'IC',r:'Térreo',d:{1:'t',5:'t'},bl:[],ex:[],j:true,s:'off',fa:12.5,fn:null,am:9,ap:6}];
+const UN={IC:'Instituto Castro',MF:'Mais Femi'};
+const PAC=['Ana P.','Bruno S.','Carla M.','Daniel R.','Elisa T.','Fábio N.','Gisele A.','Hugo L.','Inês C.','João V.','Kátia F.','Lucas B.','Márcia O.','Nelson G.','Olga D.','Pedro H.','Queila M.','Rita S.','Sérgio P.','Tânia R.','Úrsula K.','Vera L.','Wagner C.','Yasmin F.'];
+const PEND=[
+{id:'p1',t:'urg',u:'MF',rota:'outras',p:'Tânia R.',f:'final 4821',o:'WhatsApp · Jully',r:'Relata sangramento e dor forte desde ontem. A Jully não orientou nada clínico, abriu pedido e mandou ao grupo de urgência.',min:18,dono:'Grupo de urgência',tl:['Pedido aberto 13h52','Grupo avisado 13h52','Jully cobrou resposta (regra: depois de 10 min)','Aguardando']},
+{id:'p2',t:'rec',u:'IC',p:'Sérgio P.',f:'final 1077',o:'WhatsApp · Jully',r:'Esperou 50 min além do horário ontem com a Dra. Marina. Pede retorno do gestor.',min:42,dono:'Sem dono',tl:['Reclamação detectada 13h28','Alerta aos responsáveis 13h28']},
+{id:'p3',t:'cli',u:'IC',rota:'clinica',p:'Olga D.',f:'final 3390',o:'WhatsApp · Jully',r:'Pergunta se pode aumentar a dose da caneta por conta própria. Jully explicou que só o médico orienta e passou para a equipe.',min:25,dono:'Enfermagem',tl:['Dúvida clínica 13h45','Passado à enfermagem 13h46']},
+{id:'p4',t:'hum',u:'IC',p:'Hugo L.',f:'final 6612',o:'WhatsApp · Jully',r:'Plano Porto fora da rede para cirurgia (conferido pelo robô). Jully ofereceu particular e o paciente pediu para falar com alguém.',min:12,dono:'Time de agendamento',tl:['Portal consultado 13h58','Não elegível','Pedido de humano 13h59']},
+{id:'p7',t:'hum',u:'IC',p:'Márcia O.',f:'final 5520',o:'WhatsApp · Jully',r:'Pediu para falar com uma pessoa sobre a cirurgia bariátrica do marido.',min:9,dono:'Sem dono',tl:['Pedido explícito 14h01']},
+{id:'p8',t:'ret',u:'IC',p:'Wagner C.',f:'final 9034',o:'Jully',r:'Quer retorno no 20º dia. A regra é a partir do 32º. Precisa de autorização do médico para encaixe.',min:31,dono:'Recepção',tl:['Pedido 13h39','Aguardando médico']}];
+const PT={urg:['Urgência','bad'],rec:['Reclamação','bad'],cli:['Dúvida clínica','wa'],conv:['Convênio','wa'],conf:['Conflito de horário','ac'],hum:['Pediu humano','ac'],ret:['Retorno antes do 32º dia','mu'],sem:['Sem horário marcado','mu']};
+const COL={bad:'var(--bad)',wa:'var(--wa)',ac:'var(--acc)',ok:'var(--ok)',mu:'var(--mu)'};
+const FEED=[
+['14h09','Totem superior: check-in de Carla M. (2 consultas hoje: endócrino e nutrição)'],
+['14h07','Totem térreo: “Não tenho horário marcado”. Recepção térreo avisada'],
+['14h05','Jully cobrou resposta do grupo de urgência (pedido de Tânia R.)'],
+['14h04','Robô: qui 14/01 10h00 já estava ocupado no Support Clinic. Jully ofereceu o próximo horário'],
+['14h02','Robô gravou e a Jully confirmou Rita S. com Dr. Henrique, qua 13/01 10h00, particular'],
+['14h00','Lembrete de 3 horas enviado a 14 pacientes das 17h às 18h'],
+['13h58','Robô Porto: plano de Hugo L. fora da rede para cirurgia'],
+['13h55','Dr. Paulo Reis entrou 12 min atrasado (primeiro paciente com check-in às 13h48)'],
+['13h52','Pedido de urgência aberto pela Jully e enviado ao grupo'],
+['13h40','Faltou: Daniel R. (13h00, Dra. Marina). Jully perguntou o motivo: trânsito']];
+const SIS=[
+['ok','WhatsApp oficial (Meta)','Conectado · 61 conversas abertas · modelos de lembrete aprovados'],
+['ok','Jully (IA)','Respondendo · tempo médio de resposta 38 s'],
+['ok','Máquina dedicada','Sinal de vida há 20 s · disco criptografado'],
+['ok','Robô do Support Clinic','Gravando 1 agendamento agora · último gravado 14h06 · 25 hoje'],
+['ok','Exportação da madrugada','Hoje 03h12 · 318 agendamentos · 316 com CPF'],
+['ok','Robô de sanidade','Checagem leve hoje 06h10: login, busca por CPF e lançamento OK · completa domingo 22h'],
+['ok','Portal Porto','Logado · 27 consultas de elegibilidade hoje'],
+['wa','Portal Amil','Sessão pediu código por SMS 13h20. Jully mandando Amil para o time até alguém relogar'],
+['ok','Totem térreo','Online · 96 check-ins hoje'],
+['bad','Totem superior','Sem sinal há 4 min · tablet da recepção superior assumiu o check-in'],
+['ok','Tablets da recepção (3)','Online · logados nos portais'],
+['mu','PABX e transcrição de ligações','Aguardando o PABX novo (janeiro)']];
+
+/* ---------- navegação ---------- */
+$('#nav').insertAdjacentHTML('beforeend',VIEWS.map(([k,l],i)=>(k=='guardiao'?'<div class="sep"></div>':'')+`<a href="#${k}" data-v="${k}"><svg viewBox="0 0 24 24">${ic[k]}</svg>${l}${k=='pendencias'?'<span class="n" id="npend"></span>':''}${k=='pos'||k=='telefone'?'<span class="n" style="background:var(--off);color:var(--mu)">fase 2</span>':''}</a>`).join(''));
+function show(){let h=location.hash.slice(1);if(!VIEWS.some(v=>v[0]==h))h='hoje';document.querySelectorAll('.v').forEach(v=>v.classList.toggle('on',v.id=='v-'+h));document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v==h));window.scrollTo(0,0)}
+addEventListener('hashchange',show);
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{marca=b.dataset.m;document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x==b));renderAll()});
+const okM=u=>marca=='todas'||marca==u;
+const tag=(t,c)=>`<span class="tag tg-${c}">${t}</span>`;
+
+/* ---------- toast e diálogo ---------- */
+let undoFn=null,tt;
+function toast(m,u){$('#tmsg').textContent=m;undoFn=u||null;$('#tundo').style.display=u?'':'none';$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),5000)}
+$('#tundo').onclick=()=>{if(undoFn)undoFn();$('#toast').classList.remove('on')};
+function dlg(h){$('#dbox').innerHTML=h;$('#dlg').classList.add('on');const f=$('#dbox').querySelector('button,input,select');if(f)f.focus()}
+function close(){$('#dlg').classList.remove('on')}
+$('#dlg').onclick=e=>{if(e.target.id=='dlg'||e.target.dataset.x!==undefined)close()};
+addEventListener('keydown',e=>{if(e.key=='Escape')close()});
+
+/* ---------- HOJE ---------- */
+function rHoje(){
+  const f=marca=='MF'?.18:marca=='IC'?.82:1,n=x=>Math.round(x*f);
+  const pf=PER[per],g=x=>n(Math.round(x*pf.f)),ag=g(318),fl=per=='dia'?n(24):Math.round(ag*pf.fal/100),ca=g(9),at=per=='dia'?n(142):ag-fl-ca;
+  $('#hojeT').textContent=per=='dia'?'Hoje na central':per=='semana'?'Últimos 7 dias':'Mês de janeiro';
+  const K=[['Agendados',ag,pf.lbl],['Atendidos',at,per=='dia'?'até agora':'consultas realizadas'],per=='dia'?['Em espera agora',n(23),'espera média 19 min']:['Espera média','19 min','do check-in à chamada'],['Faltaram',fl,per=='dia'?'até agora · 12,3% de falta':String(pf.fal).replace('.',',')+'% de falta'],['Cancelaram',ca,'com aviso'],['Urgências abertas',PEND.filter(p=>p.t=='urg'&&okM(p.u)).length,'sem resposta há 18 min']];
+  $('#taxas').innerHTML=[['Hoje',12.3],['Últimos 7 dias',15.9],['Mês',16.8],['Linha de base (histórico)',21.9]].map(([l,v])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/25*100}%;background:${l.startsWith('Linha')?'var(--mu)':'var(--bad)'}"></i></div><b>${String(v).replace('.',',')}%</b></div>`).join('');
+  $('#kpis').innerHTML=K.map((k,i)=>`<div class="kpi${i==5&&k[1]?' hot':''}"><span class="l">${k[0]}</span><b>${k[1]}</b><small>${k[2]}</small></div>`).join('');
+  const H=[[8,30,27,3],[9,34,29,5],[10,33,24,6],[11,35,25,8],[12,12,11,1],[13,32,26,4],[14,36,29,0],[15,35,0,0],[16,34,0,0],[17,28,0,0],[18,9,0,0]];
+  const mx=40;
+  $('#horas').innerHTML=H.map(([h,a,c,fl])=>{a=n(a);c=n(c);fl=n(fl);const rest=a-c-fl;return `<span>${h}h</span><div class="bar${h==14?' now':''}" title="${a} agendados, ${c} chegaram, ${fl} faltaram"><i style="width:${c/mx*100}%;background:var(--ok)"></i><i style="width:${fl/mx*100}%;background:var(--bad)"></i><i style="width:${rest/mx*100}%;background:var(--acc);opacity:.35"></i></div>`}).join('')+'<span></span><span class="demo">14h em andamento · 15h em diante ainda vai acontecer</span>';
+  $('#agora').innerHTML=PEND.filter(p=>okM(p.u)).sort((a,b)=>(a.t=='urg'?-1:0)-(b.t=='urg'?-1:0)||b.min-a.min).slice(0,5).map(p=>`<div class="it"><span class="ic" style="background:${COL[PT[p.t][1]]}"></span><div><b>${PT[p.t][0]} · ${p.p}</b><div class="m">${p.dono} · há ${p.min} min</div></div><a class="btn s" href="#pendencias">Abrir</a></div>`).join('');
+  $('#feed').innerHTML=FEED.map(e=>`<div class="fe"><time>${e[0]}</time><span>${e[1]}</span></div>`).join('');
+  $('#sis-mini').innerHTML=SIS.filter(s=>s[0]!='ok').concat([['ok','Demais sistemas','9 de 12 sem alerta']]).map(s=>`<div class="it"><span class="ic" style="background:${COL[s[0]]}"></span><div><b>${s[1]}</b><div class="m">${s[2]}</div></div><span></span></div>`).join('');
+  $('#npend').textContent=PEND.filter(p=>okM(p.u)).length;
+}
+
+
+/* ---------- TURNOS, CADASTRO E URGÊNCIA (salvos no navegador) ---------- */
+const WD=['','Seg','Ter','Qua','Qui','Sex'];
+const wdOf=d=>(5+d-1)%7; // janeiro/2027: dia 1 = sexta (5)
+function aberto(m,d,sh){const w=wdOf(d);const reg=w>=1&&w<=5&&(m.d[w]||'').includes(sh);return (reg&&!(m.bl||[]).includes(d+sh))||(m.ex||[]).includes(d+sh)}
+function fmtT(m){const g={};for(let w=1;w<=5;w++){const v=m.d[w]||'';if(v)(g[v]=g[v]||[]).push(WD[w])}const nm={m:'manhã',t:'tarde',mt:'manhã e tarde'};return Object.entries(g).map(([v,ds])=>ds.join(', ')+' · '+nm[v]).join('<br>')||'Sem turnos fixos'}
+const LS='icPainelPrevia1';
+function salvar(){try{localStorage.setItem(LS,JSON.stringify({MED,GU}))}catch(e){}}
+var GU={membros:[{n:'Médico responsável do dia',f:'2201'},{n:'Coordenação de enfermagem',f:'4410'},{n:'Gestão da central',f:'7730'}],rota:{gastro:'Canal de urgência da gastro',outras:'Grupo de urgência',clinica:'Enfermagem'},cobrar:10};
+try{const x=JSON.parse(localStorage.getItem(LS)||'null');if(x&&x.MED){MED.length=0;x.MED.forEach(m=>MED.push(m))}if(x&&x.GU)GU=x.GU}catch(e){}
+const DESTS=['Grupo de urgência','Canal de urgência da gastro','Enfermagem'];
+function rGU(){
+  const sel=(id,v)=>`<select id="${id}" style="width:100%;margin-top:4px">${DESTS.map(d=>`<option ${d==v?'selected':''}>${d}</option>`).join('')}</select>`;
+  $('#guCard').innerHTML=`<div class="hd"><h2>Grupo de urgência</h2><div class="sp"></div>${tag('Quem recebe: decisão do IC','wa')}</div>
+  <p class="why">A Jully nunca marca urgência: abre um pedido e manda ao grupo. Trocar o responsável é só trocar quem está aqui.</p>
+  <div class="list" style="margin:12px 0">${GU.membros.map((m,i)=>`<div class="it"><span class="ic" style="background:var(--acc)"></span><div><b>${esc(m.n)}</b><div class="m">WhatsApp final ${esc(m.f)}</div></div><button class="btn s r" data-gr="${i}">Tirar do grupo</button></div>`).join('')||'<p class="demo">Ninguém no grupo. Pedidos de urgência ficam sem destino.</p>'}</div>
+  <form class="row" id="guAdd"><input type="text" id="guN" placeholder="Nome ou função" style="flex:2;min-width:160px"><input type="text" id="guF" placeholder="Final do WhatsApp" inputmode="numeric" maxlength="4" style="flex:1;min-width:120px"><button class="btn g">Adicionar</button></form>
+  <div class="grid g3" style="margin-top:14px">
+   <label>Urgência da gastro vai para${sel('rGastro',GU.rota.gastro)}</label>
+   <label>Demais urgências vão para${sel('rOutras',GU.rota.outras)}</label>
+   <label>Dúvida clínica vai para${sel('rClin',GU.rota.clinica)}</label>
+  </div>
+  <label style="display:block;margin-top:12px">A Jully cobra resposta depois de (minutos)<input type="number" id="guC" min="5" max="60" value="${GU.cobrar}" style="width:120px;margin-left:8px"></label>`;
+}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('#guCard').addEventListener('click',e=>{const b=e.target.closest('[data-gr]');if(!b)return;const i=+b.dataset.gr,m=GU.membros.splice(i,1)[0];salvar();rGU();toast(`${m.n} saiu do grupo de urgência`,()=>{GU.membros.splice(i,0,m);salvar();rGU()})});
+$('#guCard').addEventListener('submit',e=>{e.preventDefault();const n=$('#guN').value.trim(),f=$('#guF').value.replace(/\D/g,'');if(!n||f.length!=4){toast('Preencha o nome e os 4 últimos dígitos do WhatsApp');return}GU.membros.push({n,f});salvar();rGU();toast(`${n} entrou no grupo de urgência`)});
+$('#guCard').addEventListener('change',e=>{const t=e.target;if(!['rGastro','rOutras','rClin','guC'].includes(t.id))return;if(t.id=='rGastro')GU.rota.gastro=t.value;if(t.id=='rOutras')GU.rota.outras=t.value;if(t.id=='rClin')GU.rota.clinica=t.value;if(t.id=='guC')GU.cobrar=Math.min(60,Math.max(5,+t.value||10));salvar();renderAll();toast('Regra de urgência salva')});
+function formMed(m){
+  const nm=!m;m=m||{id:Math.max(...MED.map(x=>x.id))+1,n:'',e:'',u:'IC',r:'Térreo',d:{},bl:[],ex:[],j:true,s:'on',fa:null,fn:null,am:0,ap:0};
+  const ck=(w,sh)=>`<label class="chk2" style="min-height:36px;padding:4px 10px"><input type="checkbox" data-w="${w}" data-s="${sh}" ${(m.d[w]||'').includes(sh)?'checked':''}>${sh=='m'?'Manhã':'Tarde'}</label>`;
+  dlg(`<h2>${nm?'Cadastrar profissional':'Editar '+esc(m.n)}</h2>
+  <label>Nome<input type="text" id="fN" value="${esc(m.n)}" style="width:100%;margin-top:4px"></label>
+  <label>Especialidade<input type="text" id="fE" value="${esc(m.e)}" style="width:100%;margin-top:4px"></label>
+  <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label>Unidade<select id="fU" style="width:100%;margin-top:4px"><option value="IC" ${m.u=='IC'?'selected':''}>Instituto Castro</option><option value="MF" ${m.u=='MF'?'selected':''}>Mais Femi</option></select></label>
+  <label>Recepção onde o paciente aguarda<select id="fR" style="width:100%;margin-top:4px"><option ${m.r=='Térreo'?'selected':''}>Térreo</option><option ${m.r=='Superior'?'selected':''}>Superior</option></select></label></div>
+  <div><b style="color:var(--ink)">Dias e turnos fixos</b><div class="list" style="margin-top:8px">${[1,2,3,4,5].map(w=>`<div class="row"><span style="width:40px;font-weight:600">${WD[w]}</span>${ck(w,'m')}${ck(w,'t')}</div>`).join('')}</div></div>
+  <label class="chk2"><input type="checkbox" id="fJ" ${m.j?'checked':''}>A Jully pode oferecer este profissional</label>
+  <div class="row"><button class="btn p" id="fOk">Salvar</button><button class="btn" data-x>Cancelar</button></div>`);
+  $('#fOk').onclick=()=>{const n=$('#fN').value.trim(),e2=$('#fE').value.trim();if(!n||!e2){toast('Preencha nome e especialidade');return}
+    const d={};document.querySelectorAll('#dbox [data-w]').forEach(c=>{if(c.checked)d[c.dataset.w]=(d[c.dataset.w]||'')+c.dataset.s});
+    Object.assign(m,{n,e:e2,u:$('#fU').value,r:$('#fR').value,d,j:$('#fJ').checked});if(nm)MED.push(m);salvar();close();renderAll();toast(nm?`${n} cadastrado`:`${n} atualizado`)};
+}
+$('#novoMed').onclick=()=>formMed(null);
+function formTurnos(m){
+  const cell=(d,sh)=>{const w=wdOf(d),reg=(m.d[w]||'').includes(sh),b=(m.bl||[]).includes(d+sh),x=(m.ex||[]).includes(d+sh);
+    const st=reg?(b?['bad','Bloqueado']:['ok','Aberto']):(x?['ac','Extra']:['mu','Fechado']);
+    return `<button class="tag tg-${st[0]}" data-t="${d}${sh}" style="border:0;cursor:pointer;min-height:30px">${sh=='m'?'M':'T'} · ${st[1]}</button>`};
+  let h='';for(let d=1;d<=29;d++){const w=wdOf(d);if(w<1||w>5)continue;h+=`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><span style="width:72px;font-weight:600;color:var(--ink)">${WD[w]} ${String(d).padStart(2,'0')}/01</span>${cell(d,'m')}${cell(d,'t')}</div>`}
+  dlg(`<h2>Turnos de janeiro · ${esc(m.n)}</h2><p class="why">Toque para bloquear um turno fixo ou abrir um turno extra. Turno bloqueado não é oferecido pela Jully. Origem a validar com a Juliana: ler do Support Clinic ou ajustar aqui.</p><div style="max-height:52vh;overflow:auto" id="tGrid">${h}</div><div class="row"><button class="btn p" data-x>Concluir</button></div>`);
+  $('#tGrid').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;const k=b.dataset.t,d=parseInt(k),sh=k.slice(-1),reg=(m.d[wdOf(d)]||'').includes(sh);m.bl=m.bl||[];m.ex=m.ex||[];
+    const L=reg?m.bl:m.ex,i=L.indexOf(k);i<0?L.push(k):L.splice(i,1);salvar();formTurnos(m);rAg();rMed()};
+}
+/* ---------- PENDÊNCIAS ---------- */
+let ptab='todas';
+function rPend(){
+  const L=PEND.filter(p=>okM(p.u));
+  const tabs=[['todas','Todas',L.length]].concat(Object.entries(PT).map(([k,v])=>[k,v[0],L.filter(p=>p.t==k).length]).filter(t=>t[2]));
+  $('#ptabs').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" class="${ptab==t[0]?'on':''}">${t[1]} · ${t[2]}</button>`).join('');
+  const show=L.filter(p=>ptab=='todas'||p.t==ptab).sort((a,b)=>(a.t=='urg'?-1:0)-(b.t=='urg'?-1:0)||b.min-a.min);
+  $('#plist').innerHTML=show.length?show.map(p=>{const c=PT[p.t][1];return `<div class="pd" style="border-left-color:${COL[c]}"><div class="top">${tag(PT[p.t][0],c)}<b style="color:var(--ink)">${p.p}</b><span class="demo">${p.f} · ${UN[p.u]}</span><span class="sp"></span><span class="tag ${p.min>30?'tg-bad':'tg-mu'}">aberto há ${p.min} min</span></div><p>${p.r}</p><div class="tl">${p.tl.map(s=>`<span>${s.replace('10 min',GU.cobrar+' min')}</span>`).join('')}</div><div class="top"><span class="demo">Origem: ${p.o} · Responsável: <b style="color:var(--ink)">${p.rota?GU.rota[p.rota]:p.dono}</b></span><span class="sp"></span><div class="ac"><button class="btn s g" data-a="conv" data-id="${p.id}">Ver conversa</button>${p.dono=='Sem dono'?`<button class="btn s" data-a="assumir" data-id="${p.id}">Assumir</button>`:''}<button class="btn s p" data-a="ok" data-id="${p.id}">Resolver</button></div></div></div>`}).join(''):'<div class="card">Nada pendente aqui.</div>';
+}
+$('#ptabs').onclick=e=>{const b=e.target.closest('button');if(b){ptab=b.dataset.t;rPend()}};
+$('#plist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=PEND.findIndex(p=>p.id==b.dataset.id),p=PEND[i];
+  if(b.dataset.a=='ok'){PEND.splice(i,1);renderAll();toast(`Pendência de ${p.p} resolvida`,()=>{PEND.splice(i,0,p);renderAll()})}
+  if(b.dataset.a=='assumir'){p.dono='Você';p.tl.push('Assumido por você');renderAll();toast('Você é o responsável agora')}
+  if(b.dataset.a=='conv')dlg(`<h2>Conversa de ${p.p}</h2><p class="demo">${p.f} · histórico completo no CRM</p><div class="chat"><div class="msg u" style="justify-self:start;background:var(--off);color:var(--ink)">Boa tarde, preciso de ajuda</div><div class="msg a" style="justify-self:end;background:#027487;color:#fff">Boa tarde! Aqui é a Jully, do Instituto Castro. Como posso te ajudar? 😊</div><div class="msg u" style="justify-self:start;background:var(--off);color:var(--ink)">${p.r.split('.')[0]}.</div><div class="msg a" style="justify-self:end;background:#027487;color:#fff">Entendi. Vou passar agora para a nossa equipe, que já vai falar com você.</div></div><div class="row"><button class="btn p" data-x>Responder pelo CRM</button><button class="btn" data-x>Fechar</button></div><p class="demo">Mensagens de exemplo.</p>`)};
+
+const AUTO=[['ok','3 horários ocupados no Support Clinic','A Jully ofereceu o próximo horário livre antes de confirmar'],['ok','5 convênios sem robô conferidos pela planilha','Plano e rede atendidos; seguiram para o agendamento'],['ok','2 pacientes sem horário marcado no totem','A recepção atendeu pelo tablet, com aviso na tela de Recepção'],['ok','12 remarcações pedidas nos lembretes','A Jully remarcou na conversa'],['ok','4 faltas com motivo registrado','A Jully perguntou e guardou o motivo']];
+$('#auto').innerHTML=AUTO.map(a=>`<div class="it"><span class="ic" style="background:${COL[a[0]]}"></span><div><b>${a[1]}</b><div class="m">${a[2]}</div></div><span></span></div>`).join('');
+/* ---------- AGENDA ---------- */
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const DIAS=['Segunda, 11/01','Terça, 12/01','Quarta, 13/01','Quinta, 14/01','Sexta, 15/01'];let dia=1;
+const SL=[];for(let h=8;h<18.5;h+=.5)SL.push(h);
+const hh=h=>`${Math.floor(h)}h${h%1?'30':'00'}`;
+function rAg(){
+  seed=11+dia*97;
+  const cols=MED.filter(m=>m.s!='off'&&okM(m.u)).slice(0,6);
+  const g=$('#agrid');g.style.gridTemplateColumns=`52px repeat(${cols.length},minmax(110px,1fr))`;
+  let h='<span></span>'+cols.map(m=>`<div class="h">${m.n}<small>${m.e} · ${m.r.toLowerCase()}</small></div>`).join('');
+  const now=dia==1?14:dia<1?99:0;
+  SL.forEach(s=>{h+=`<span class="hr">${hh(s)}</span>`;cols.forEach(m=>{
+    let c,t;const r=rnd(),manha=s<12,tarde=s>=13;
+    if(s>=12&&s<13){c='al';t='almoço'}
+    else if(m.s=='mes'){c='bl';t='desligada em janeiro'}
+    else if(!aberto(m,11+dia,s<12?'m':'t')){c='bl';t=(m.bl||[]).includes((11+dia)+(s<12?'m':'t'))?'bloqueado no mês':'sem atendimento'}
+    else{const p=PAC[Math.floor(rnd()*PAC.length)],org=rnd()<.45?'Jully':'time';
+      if(r<.16){c='livre';t='livre'}
+      else if(s<now){c=r<.30?'falta':'chk';t=c=='falta'?`${p} · faltou`:`${p} · chegou`}
+      else if(r>.93){c='enc';t=`${p} · encaixe`}
+      else{c=r<.6?'conf':'ag1';t=`${p} · ${c=='conf'?'confirmou':org}`}}
+    h+=`<button class="sl ${c}${dia==1&&s==14?' nowrow':''}" data-i="${m.n}|${hh(s)}|${t}|${c}">${t}</button>`})});
+  g.innerHTML=h;$('#dlabel').textContent=DIAS[dia];$('#adet').style.display='none';
+}
+const DESC={livre:'Horário livre. A Jully pode oferecer se o médico estiver liberado para ela.',chk:'Check-in feito no totem (CPF).',falta:'Não chegou. A Jully pergunta o motivo e registra.',conf:'Confirmou pelo lembrete de 48h ou 24h.',ag1:'Agendado, ainda sem confirmação do lembrete.',enc:'Encaixe marcado pelo time.',bl:'Bloqueado neste horário.',al:'Intervalo de almoço.'};
+$('#agrid').onclick=e=>{const b=e.target.closest('.sl');if(!b)return;const[m,h,t,c]=b.dataset.i.split('|');const d=$('#adet');d.style.display='block';d.innerHTML=`<b>${h} · ${m}</b><br>${t}. ${DESC[c]||''}${c=='falta'?' Na próxima marcação nesta faixa, a Jully lembra o motivo com leveza.':''}`};
+$('#dprev').onclick=()=>{dia=Math.max(0,dia-1);rAg()};$('#dnext').onclick=()=>{dia=Math.min(4,dia+1);rAg()};
+const ESP=[['Gastroenterologia','Gastro'],['Endocrinologia','Endócrino'],['Nutrição','Nutrição'],['Psicologia','Psicologia'],['Ginecologia','Ginecologia']];
+const LIV={Gastro:{13:['09h00','15h30'],14:['10h30'],15:['09h30','14h00'],18:['08h30']},'Endócrino':{13:['10h00'],14:['09h00','11h00'],18:['10h30']},'Nutrição':{13:['14h00'],14:['11h30','14h30'],18:['11h30']},Psicologia:{},Ginecologia:{14:['13h30','15h00'],15:['08h30','10h00'],19:['09h00']}};
+const DN={13:'Qua 13/01',14:'Qui 14/01',15:'Sex 15/01',18:'Seg 18/01',19:'Ter 19/01'};
+$('#espc').innerHTML=ESP.map(([l,k],i)=>`<label class="chk2"><input type="checkbox" value="${k}" ${i<3?'checked':''}>${l}</label>`).join('');
+function rEsp(){const s=[...document.querySelectorAll('#espc input:checked')].map(i=>i.value);const out=$('#espr');
+  if(s.length<2){out.innerHTML='<p class="demo">Escolha pelo menos duas especialidades.</p>';return}
+  if(s.includes('Psicologia')){out.innerHTML=`<div class="it"><span class="ic" style="background:var(--wa)"></span><div><b>Psicologia sem agenda em janeiro</b><div class="m">Renata Prado está desligada no mês. A Jully avisa o paciente e oferece a próxima data em fevereiro.</div></div><span></span></div>`;return}
+  const r=Object.keys(DN).filter(d=>s.every(k=>LIV[k][d]));
+  out.innerHTML=r.length?r.map(d=>`<div class="it"><span class="ic" style="background:var(--ok)"></span><div><b>${DN[d]}</b><div class="m">${s.map(k=>`${k} ${LIV[k][d][0]}`).join(' · ')}</div></div><button class="btn s">Reservar</button></div>`).join(''):'<p class="demo">Nenhum dia em comum nas próximas duas semanas. A Jully oferece dias separados ou passa ao time.</p>'}
+$('#espc').onchange=rEsp;$('#espr').onclick=e=>{if(e.target.closest('button'))toast('Na versão real, reserva os horários e a Jully confirma com o paciente')};
+
+/* ---------- MÉDICOS ---------- */
+const ST={on:['Atendendo','ok'],mes:['Desligada no mês','wa'],off:['Desligado','bad']};
+function rMed(){
+  $('#mtb').innerHTML=MED.filter(m=>okM(m.u)).map(m=>`<tr><td><b>${m.n}</b><br><span class="demo">${m.e}</span></td><td>${UN[m.u]}</td><td>${m.r}</td><td>${fmtT(m)}${(m.bl||[]).length?`<br><span class="demo" style="color:var(--bad)">${m.bl.length} turno(s) bloqueado(s) em janeiro</span>`:''}${(m.ex||[]).length?`<br><span class="demo" style="color:var(--acc2)">${m.ex.length} turno(s) extra(s)</span>`:''}</td><td><button class="sw ${m.j&&m.s=='on'?'on':''}" data-a="j" data-id="${m.id}" aria-label="Jully oferece ${m.n}" ${m.s!='on'?'disabled':''}></button></td><td>${tag(m.s=='on'?'Atendendo':'Desligad'+(/^(Dra|Renata|Bianca)/.test(m.n)?'a':'o')+(m.s=='mes'?' no mês':''),ST[m.s][1])}</td><td><div class="row"><button class="btn s ${m.s=='on'?'r':'g'}" data-a="${m.s=='on'?'off':'on'}" data-id="${m.id}">${m.s=='on'?'Desligar':'Religar'}</button><button class="btn s" data-a="edit" data-id="${m.id}">Editar</button><button class="btn s" data-a="turnos" data-id="${m.id}">Turnos do mês</button><button class="btn s" data-a="mass" data-id="${m.id}">Cancelar ou remarcar</button></div></td></tr>`).join('');
+}
+$('#mtb').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=MED.find(x=>x.id==b.dataset.id);
+  if(b.dataset.a=='edit'){formMed(m);return}
+  if(b.dataset.a=='turnos'){formTurnos(m);return}
+  if(b.dataset.a=='j'){m.j=!m.j;rMed();toast(m.j?`A Jully volta a oferecer ${m.n}`:`A Jully deixa de oferecer ${m.n}; agendamentos vão para o time`)}
+  if(b.dataset.a=='on'){const o=m.s;m.s='on';renderAll();toast(`${m.n} religado`,()=>{m.s=o;renderAll()})}
+  if(b.dataset.a=='off')dlg(`<h2>Desligar ${m.n}</h2><p>Médico desligado não é oferecido pela Jully. Se o paciente pedir por ele, ela avisa que não está atendendo e oferece outro profissional da mesma especialidade.</p><div class="list"><label class="chk2"><input type="radio" name="dt" value="mes" checked>Só em janeiro</label><label class="chk2"><input type="radio" name="dt" value="off">Por completo, até religar</label></div><p class="demo">Há 31 pacientes agendados com ele em janeiro. Depois de desligar, use “Cancelar ou remarcar”.</p><div class="row"><button class="btn r" id="dOk">Desligar</button><button class="btn" data-x>Voltar</button></div>`),$('#dOk').onclick=()=>{const o=m.s;m.s=document.querySelector('[name=dt]:checked').value;close();renderAll();toast(`${m.n} desligado`,()=>{m.s=o;renderAll()})};
+  if(b.dataset.a=='mass')dlg(`<h2>Cancelar ou remarcar em massa</h2><p><b style="color:var(--ink)">${m.n}</b> não poderá atender.</p><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label>De<input type="text" id="md1" value="14/01/2027" style="width:100%;margin-top:4px"></label><label>Até<input type="text" id="md2" value="15/01/2027" style="width:100%;margin-top:4px"></label></div><div class="list"><label class="chk2"><input type="radio" name="mm" checked>Remarcar: Jully oferece novos horários a cada paciente</label><label class="chk2"><input type="radio" name="mm">Só cancelar e avisar</label></div><p><b style="color:var(--ink)">14 pacientes afetados.</b> Mensagem que cada um recebe:</p><div class="wa">Olá, Ana! Aqui é a Jully, do Instituto Castro. 😊
+Infelizmente ${m.n} não poderá atender na quinta, 14/01, às 10h00. Pedimos desculpas pelo transtorno.
+Posso te oferecer um novo horário? Tenho sexta, 15/01, às 09h30 ou segunda, 18/01, às 10h00.</div><p class="demo">Os avisos saem um a um, com intervalo, nunca em disparo único. Cada resposta volta para a Jully.</p><div class="row"><button class="btn p" id="mOk">Preparar 14 avisos</button><button class="btn" data-x>Voltar</button></div>`),$('#mOk')&&($('#mOk').onclick=()=>{close();toast('14 avisos na fila da Jully. Acompanhe em Pendências')});
+};
+
+/* ---------- JULLY ---------- */
+function rJully(){
+  const F=[['Conversas iniciadas',64],['Dados coletados (com CPF)',44],['Convênio conferido ou particular',36],['Horários oferecidos',33],['Gravado no Support Clinic',25],['Confirmado ao paciente',23]];
+  $('#funil').innerHTML=F.map(([l,v])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/64*100}%;background:var(--acc)"></i></div><b>${v}</b></div>`).join('')+'<p class="why">Dos 41 que não agendaram: 9 só tiraram dúvidas, 7 foram para o time (convênio sem robô, cirurgia), 25 ainda estão na conversa.</p>';
+  const R=[['Convênio antes do horário','Porto e Amil pelo robô no portal; demais operadoras vão para o time.'],['Retorno só a partir do 32º dia','Antes disso, só com pedido do médico (vai para a recepção).'],['Médico desligado não é oferecido','Ela avisa que o profissional não está atendendo.'],['Mais de um médico no mesmo dia','Pergunta, cruza as agendas e oferece o dia em comum.'],['Sugere o médico de antes','E outra especialidade no mesmo dia, quando fizer sentido.'],['Nunca marca urgência','Abre pedido no grupo de urgência e acompanha a resposta.']];
+  $('#regras').innerHTML=R.map(r=>`<div class="it"><span class="ic" style="background:var(--acc)"></span><div><b>${r[0]}</b><div class="m">${r[1]}</div></div><span></span></div>`).join('');
+  const Q=[['14h06','Lucas B.','Dra. Marina · sex 15/01 09h30','Porto · elegível','ok','Gravado e confirmado'],['14h02','Rita S.','Dr. Henrique · qua 13/01 10h00','Particular','ok','Gravado e confirmado'],['14h09','Gisele A.','Dra. Camila · qui 14/01 15h00','Particular','ac','Gravando agora'],['14h04','Pedro H.','Dr. Henrique · qui 14/01 10h00','Porto · elegível','wa','Horário ocupado, Jully ofereceu 10h30'],['13h48','Inês C.','Bianca Souza · qua 13/01 11h30','Particular','ok','Gravado e confirmado'],['13h40','João V.','Dra. Marina · qua 13/01 15h30','Particular','ok','Gravado e confirmado']];
+  $('#robo').innerHTML=Q.map(q=>`<tr><td>${q[0]}</td><td><b>${q[1]}</b></td><td>${q[2]}</td><td>${q[3]}</td><td>${tag(q[5],q[4])}</td></tr>`).join('');
+  const L=[['48 horas antes',96,71,6,19],['24 horas antes',88,64,4,20],['3 horas antes',41,30,1,10]];
+  $('#lemb').innerHTML=L.map(l=>`<div class="card" style="padding:14px"><h3>${l[0]}</h3><div class="big" style="font-size:34px;margin:6px 0">${l[1]}</div><span class="demo">enviados hoje</span><div class="bar" style="margin-top:10px"><i style="width:${l[2]/l[1]*100}%;background:var(--ok)"></i><i style="width:${l[3]/l[1]*100}%;background:var(--wa)"></i></div><p class="demo" style="margin-top:6px">${l[2]} confirmaram · ${l[3]} pediram para remarcar · ${l[4]} sem resposta</p></div>`).join('');
+}
+
+/* ---------- FALTAS ---------- */
+const FX=['8h','9h','10h','10h30','11h30','12h30','13h30','14h30','15h30','16h30','17h30'];
+const FB=[18,19,22,28,20,6,17,26,27,21,19];
+function rFal(){
+  seed=5;const D=['Seg','Ter','Qua','Qui','Sex'],dv=[2,-1,0,-2,4];
+  let h='<div class="x"></div>'+FX.map(f=>`<div class="x">${f}</div>`).join('');
+  D.forEach((d,i)=>{h+=`<div class="x" style="text-align:left">${d}</div>`+FB.map(b=>{const v=Math.max(3,Math.round(b+dv[i]+rnd()*4-2));const a=Math.min(1,v/32);return `<div style="background:rgb(192 43 10 / ${a*.85});color:${a>.55?'#fff':'var(--ink)'}" title="${d} ${v}%">${v}%</div>`}).join('')});
+  $('#hm').innerHTML=h;
+  const M=[['Esqueceu',31],['Trabalho',22],['Filhos ou escola',14],['Trânsito',11],['Melhorou ou desistiu',9],['Saúde',7],['Outros',6]];
+  $('#motivos').innerHTML=M.map(([l,v])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/31*100}%;background:${l=='Esqueceu'?'var(--bad)':'var(--acc2)'}"></i></div><b>${v}%</b></div>`).join('')+'<p class="demo">Percentuais de exemplo.</p>';
+  $('#porMed').innerHTML=MED.filter(m=>okM(m.u)).map(m=>`<tr><td><b>${m.n}</b></td><td>${m.fa==null?'sem histórico':m.fa.toFixed(1).replace('.',',')+'%'}</td><td>${m.fn==null?'—':`<b style="color:${m.fa&&m.fn<m.fa?'var(--ok)':'var(--ink)'}">${m.fn.toFixed(1).replace('.',',')}%</b>`}</td><td>${m.am} min</td><td>${m.ap} min</td></tr>`).join('');
+  calc();
+}
+function calc(){const m=Math.min(21.9,Math.max(0,+$('#mf').value||0)),c=Math.round(2200*(21.9-m)/100),r=2200*(1-.219);$('#ganho').textContent='+'+c.toLocaleString('pt-BR')+' consultas por mês';$('#ganho2').textContent=`+${(c/r*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}% de consultas realizadas, levando a falta de 21,9% para ${String(m).replace('.',',')}%.`}
+$('#mf').oninput=calc;
+
+/* ---------- RECEPÇÃO, PÓS, TELEFONE ---------- */
+function rRest(){
+  const k=(a)=>a.map(x=>`<div class="kpi"><span class="l">${x[0]}</span><b>${x[1]}</b><small>${x[2]}</small></div>`).join('');
+  $('#rkpi').innerHTML=k([['Não chegaram',41,'com horário até 15h'],['Check-in feito',171,'96 térreo · 75 superior'],['Token pendente',6,'recepção vai até o paciente'],['Liberados',158,'prontos para a consulta'],['Espera média',19+' min','do check-in à chamada'],['Atrasados',5,'mais de 15 min do horário']]);
+  const A=[['bad','CPF não encontrado','Totem superior · 14h03 · recepção ajusta o cadastro e refaz o check-in'],['bad','“Não sou eu”','Totem térreo · 13h51 · nome mascarado não conferiu'],['wa','Token pendente: Amil','Kátia F. · aguardando na recepção superior há 7 min'],['wa','Duas consultas hoje','Carla M. · endócrino 14h30 e nutrição 15h30 · orientar depois da primeira'],['ac','Faltou da última vez','Elisa T. · aviso ao médico, sem constranger o paciente'],['mu','Cadastro desatualizado','Bruno S. · mais de 3 meses sem vir · confirmou endereço no totem']];
+  $('#ralert').innerHTML=A.map(a=>`<div class="it"><span class="ic" style="background:${COL[a[0]]}"></span><div><b>${a[1]}</b><div class="m">${a[2]}</div></div><button class="btn s">Tratar</button></div>`).join('');
+  $('#apar').innerHTML=SIS.filter(s=>/Totem|Tablet/.test(s[1])).map(s=>`<div class="it"><span class="ic" style="background:${COL[s[0]]}"></span><div><b>${s[1]}</b><div class="m">${s[2]}</div></div><span></span></div>`).join('');
+  $('#pkpi').innerHTML=k([['Declarações de horas',38,'hoje'],['Receitas e link Memed',22,'hoje'],['Comprovantes',15,'hoje'],['Aguardando identidade',3,'CPF e consulta conferidos antes']]);
+  const P=[['14h08','Vera L.','Declaração de horas','QR do totem','ok','Enviada'],['14h01','Nelson G.','Receita (link Support Clinic)','WhatsApp','ok','Enviada'],['13h57','Queila M.','Declaração de horas','QR do totem','wa','Confirmando identidade'],['13h44','Úrsula K.','Comprovante','WhatsApp','ok','Enviado'],['13h30','Daniel R.','Declaração de horas','WhatsApp','bad','Consulta não encontrada, foi para a recepção']];
+  $('#ptb').innerHTML=P.map(p=>`<tr><td>${p[0]}</td><td><b>${p[1]}</b></td><td>${p[2]}</td><td>${p[3]}</td><td>${tag(p[5],p[4])}</td></tr>`).join('');
+  $('#tkpi').innerHTML=k([['Ligações hoje',212,'4 atendentes'],['Transcritas',198,'fone e microfone'],['Agendamentos pré-preenchidos',47,'conferidos pelo atendente'],['Atendimento por voz com IA','—','a decidir se entra agora']]);
+  const T=[['14h06','Ligação comum · 4 min','Paciente quer remarcar gastro de quinta para sexta. Pré-preenchido: Dra. Marina, sex 15/01 09h30.'],['13h58','Ligação de WhatsApp · 2 min','Pergunta sobre estacionamento e convênio Bradesco. Sem agendamento.'],['13h41','Ligação comum · 6 min','Primeira consulta de endócrino pelo Porto. Pré-preenchido: Dr. Henrique, qua 13/01 10h00. Elegibilidade a conferir.']];
+  $('#tlist').innerHTML=T.map(t=>`<div class="it"><span class="ic" style="background:var(--acc)"></span><div><b>${t[0]} · ${t[1]}</b><div class="m">${t[2]}</div></div><button class="btn s">Ouvir</button></div>`).join('');
+  $('#sis').innerHTML=SIS.map(s=>`<div class="it"><span class="ic" style="background:${COL[s[0]]}"></span><div><b>${s[1]}</b><div class="m">${s[2]}</div></div>${tag({ok:'OK',wa:'Atenção',bad:'Fora',mu:'Aguardando'}[s[0]],s[0])}</div>`).join('');
+}
+$('#ralert').onclick=e=>{if(e.target.closest('button'))toast('Abre a tela do tablet da recepção para este caso')};
+$('#tlist').onclick=e=>{if(e.target.closest('button'))toast('Na versão real, toca a gravação com a transcrição ao lado')};
+
+/* ---------- GUARDIÃO ---------- */
+const G=[['Qual horário mais falta?','As faixas com mais falta nos últimos 90 dias são 10h30 às 11h30 (27%) e 14h30 às 16h30 (26%). No almoço, 12h30 às 13h30, a falta cai para 6%. Sugestão: marcar 1 paciente a mais por hora nessas duas faixas.'],['Qual a desculpa mais comum?','“Esqueceu” aparece em 31% das faltas com motivo registrado, seguido de trabalho (22%) e filhos ou escola (14%). Os lembretes de 48h, 24h e 3h atacam justamente o esquecimento.'],['Qual médico mais atrasa?','Dr. Paulo Reis tem o maior atraso médio para começar: 14 minutos, medido pelo primeiro check-in de cada turno. Dr. Otávio Martins vem em seguida, com 11 minutos.'],['Quantos a Jully agendou esta semana?','A Jully confirmou 112 agendamentos de segunda até agora: 68 particulares e 44 Porto. Em 9 o horário já estava ocupado no Support Clinic e ela ofereceu o próximo antes de confirmar.'],['As faltas caíram depois dos lembretes?','Sim. A taxa foi de 21,9% (linha de base) para 16,8% neste mês. Com o valor médio informado, são cerca de 112 consultas recuperadas por mês.']];
+$('#gq').innerHTML=G.map((g,i)=>`<button class="btn s g" data-i="${i}">${g[0]}</button>`).join('');
+const chat=$('#gchat');
+function say(q,a){chat.insertAdjacentHTML('beforeend',`<div class="msg u"></div><div class="msg a"></div>`);const m=chat.querySelectorAll('.msg');m[m.length-2].textContent=q;m[m.length-1].textContent=a;chat.scrollTop=chat.scrollHeight}
+say(G[0][0],G[0][1]);
+$('#gq').onclick=e=>{const b=e.target.closest('button');if(b)say(...G[b.dataset.i])};
+$('#gform').onsubmit=e=>{e.preventDefault();const q=$('#gin').value.trim();if(!q)return;say(q,'Nesta prévia o Guardião só tem as respostas prontas acima. Na versão real, ele consulta os dados do painel e responde com números e a origem de cada um.');$('#gin').value=''};
+
+/* ---------- SOBRE ---------- */
+const MAP=[['Consultas realizadas por semana, árvore de crescimento, espaço para crescer, convênio × particular, capacidade e o Guardião da semana','dono','Mesa do Diretor'],['Números do dia, da semana e do mês; taxa de falta','hoje','Visão geral'],['Ficha do paciente: consultas, faltas e motivo, convênio, lembretes, Jully, documentos','pacientes','Pacientes'],['Visão por médico: agendados, atendidos, falta, espera, atraso, ocupação','pormedico','Indicadores por médico'],['Faltas por faixa e dia, motivos, quem mais falta, efeito dos lembretes, ganho estimado','faltas','Faltas'],['Funil por origem, novos x retorno, convênios, retornos vencidos','funil','Origem e convênios'],['Pendências que precisam de pessoa','pendencias','Pendências e risco'],['Agenda multi-médico e mesmo dia com vários especialistas','agenda','Agenda dos médicos'],['Agendamentos e lembretes da Jully','jully','Agendamentos da Jully'],['Totens, tablets, token e exceções da recepção','recepcao','Recepção e totens'],['Médicos por unidade, desligar, remarcação em massa','medicos','Médicos e unidades'],['Saúde dos sistemas','sistema','Robôs e conexões'],['Perguntas em linguagem natural','guardiao','Guardião'],['Pós-consulta e telefone (fase 2)','pos','Pós-consulta']].filter(m=>telaLiberada(m[1]));
+$('#mapa').innerHTML=MAP.map(m=>`<div class="r"><span>${m[0]}</span><a href="#${m[1]}">${m[2]} ›</a></div>`).join('');
+const AB=[['Quem recebe o grupo de urgência','Muda o responsável padrão nas urgências.'],['Lembrete de 2h ou 3h','A reunião de 02/12 falou em 2h; o documento de 14/12 diz 3h. A prévia usa 3h.'],['Turnos mensais: ler do Support Clinic ou bloquear no painel','Validar com a Juliana.'],['Número da Endocrinologia','Se for separado, entra como mais uma marca no filtro do topo.'],['Atendimento por voz com IA','Se entrar agora, ganha indicadores na tela Telefone.'],['Valor médio da consulta','O IC informa; alimenta o ganho estimado em Faltas.'],['Volume real: 2.200 ou 2.800 por mês','Conferir no relatório do Support Clinic.']];
+$('#abertas').innerHTML=AB.map(a=>`<div class="it"><span class="ic" style="background:var(--wa)"></span><div><b>${a[0]}</b><div class="m">${a[1]}</div></div><span></span></div>`).join('');
+
+
+/* ---------- PERÍODO ---------- */
+var per='dia';
+const PER={dia:{f:1,lbl:'hoje',fal:12.3},semana:{f:5,lbl:'nos últimos 7 dias',fal:15.9},mes:{f:21,lbl:'no mês',fal:16.8}};
+document.querySelectorAll('#perSeg button').forEach(b=>b.onclick=()=>{per=b.dataset.p;document.querySelectorAll('#perSeg button').forEach(x=>x.classList.toggle('on',x==b));renderAll()});
+$('#relBtn').onclick=()=>toast('Na versão real, gera o PDF do mês para a diretoria');
+
+/* ---------- PACIENTES ---------- */
+const PACS=[
+{id:'a1',n:'Carla Mendes',cpf:'482',cpfm:'***.482.***-10',tel:'3318',u:'IC',conv:'Porto Seguro · Saúde 400',desde:'03/2024',cad:['ok','Cadastro completo · endereço confirmado no totem em 12/01'],al:[['wa','Faltou da última vez nesta faixa']],
+ prox:[['Hoje 14h30','Dr. Henrique Lima · Endocrinologia','Check-in 14h09','ok'],['Hoje 15h30','Bianca Souza · Nutrição','Aguardando a primeira consulta terminar','ac']],
+ hist:[['14/11/2026','Dr. Henrique Lima','Compareceu','ok'],['10/10/2026','Bianca Souza','Faltou · “Precisei levar meu filho na escola”','bad'],['12/09/2026','Dr. Henrique Lima','Compareceu','ok']],
+ lemb:'48h: confirmou · 24h: confirmou · 3h: confirmou',jully:[['10/01 09h12','Agendou endócrino e nutrição no mesmo dia, Porto (elegível)'],['10/01 09h14','Jully lembrou o motivo da última falta; paciente disse que agora tem quem leve o filho'],['11/01 10h02','Confirmou pelo lembrete de 24h']],docs:['Declaração de horas · 14/11/2026']},
+{id:'a2',n:'Sérgio Pereira',cpf:'915',cpfm:'***.915.***-44',tel:'1077',u:'IC',conv:'Particular',desde:'08/2025',cad:['ok','Cadastro completo'],al:[['bad','Reclamação aberta há 42 min']],
+ prox:[['Sex 15/01 09h00','Dra. Marina Alves · Gastroenterologia','Agendado pelo time','ac']],
+ hist:[['11/01/2027','Dra. Marina Alves','Compareceu · esperou 50 min','wa'],['02/12/2026','Dra. Marina Alves','Compareceu','ok']],
+ lemb:'48h: enviado na quarta',jully:[['12/01 13h28','Reclamou da espera de ontem e pediu retorno do gestor'],['12/01 13h28','Jully acolheu e avisou os responsáveis']],docs:['Receita (link Support Clinic) · 11/01/2027']},
+{id:'a3',n:'Elisa Teixeira',cpf:'207',cpfm:'***.207.***-81',tel:'5902',u:'IC',conv:'Amil · S380',desde:'01/2025',cad:['ok','Cadastro completo'],al:[['bad','3 faltas em 6 meses']],
+ prox:[['Hoje 16h00','Dra. Marina Alves · Gastroenterologia','Não chegou ainda','mu']],
+ hist:[['07/12/2026','Dra. Marina Alves','Faltou · “Esqueci”','bad'],['03/11/2026','Dra. Marina Alves','Faltou · “Trânsito”','bad'],['15/09/2026','Dra. Marina Alves','Faltou · sem motivo','bad'],['20/07/2026','Dra. Marina Alves','Compareceu','ok']],
+ lemb:'48h: confirmou · 24h: confirmou · 3h: sem resposta',jully:[['08/01 16h40','Remarcou depois da falta de dezembro'],['12/01 13h00','Lembrete de 3h sem resposta']],docs:[]},
+{id:'a4',n:'Bruno Santos',cpf:'630',cpfm:'***.630.***-02',tel:'7745',u:'IC',conv:'Bradesco Saúde · Nacional',desde:'05/2023',cad:['wa','Mais de 3 meses sem vir: confirmar endereço e telefone no totem'],al:[],
+ prox:[['Hoje 17h00','Dr. Paulo Reis · Cirurgia bariátrica','Agendado pelo time','ac']],
+ hist:[['22/08/2026','Dr. Paulo Reis','Compareceu','ok'],['30/06/2026','Dr. Paulo Reis','Compareceu','ok']],
+ lemb:'48h: confirmou · 24h: confirmou',jully:[['05/01 11h20','Pediu informações sobre bariátrica; passou para o time (cirurgia precisa de avaliação)']],docs:['Comprovante · 22/08/2026']},
+{id:'a5',n:'Tânia Rocha',cpf:'358',cpfm:'***.358.***-67',tel:'4821',u:'MF',conv:'Amil · S450',desde:'01/2027',cad:['wa','Cadastro incompleto: falta endereço'],al:[['bad','Urgência aberta, sem resposta há 18 min']],
+ prox:[['Qui 14/01 10h30','Dra. Camila Nunes · Ginecologia','Agendado pela Jully','ac']],
+ hist:[],lemb:'48h: será enviado amanhã',jully:[['09/01 18h05','Agendou primeira consulta na Mais Femi'],['12/01 13h52','Relatou sintoma; Jully não orientou e abriu pedido de urgência']],docs:[]},
+{id:'a6',n:'Wagner Costa',cpf:'771',cpfm:'***.771.***-35',tel:'9034',u:'IC',conv:'SulAmérica · Especial',desde:'11/2026',cad:['ok','Cadastro completo'],al:[['mu','Pediu retorno antes do 32º dia']],
+ prox:[],hist:[['23/12/2026','Dr. Henrique Lima','Compareceu (1ª consulta)','ok']],
+ lemb:'—',jully:[['12/01 13h39','Pediu retorno no 20º dia; aguardando autorização do médico']],docs:['Declaração de horas · 23/12/2026']}];
+let pac='a1';
+function rPac(){
+  const q=($('#pq').value||'').trim().toLowerCase(),d=q.replace(/\D/g,'');
+  const L=PACS.filter(p=>okM(p.u)&&(!q||p.n.toLowerCase().includes(q)||(d&&(p.cpf.includes(d)||p.tel.includes(d)))));
+  $('#plistp').innerHTML=L.length?L.map(p=>`<button class="it" data-id="${p.id}" style="text-align:left;width:100%;cursor:pointer;${p.id==pac?'border-color:var(--acc)':''}"><span class="ic" style="background:${p.al.length?COL[p.al[0][0]]:'var(--ok)'}"></span><div><b>${p.n}</b><div class="m">CPF ${p.cpfm} · final ${p.tel}</div></div><span></span></button>`).join(''):'<p class="demo">Ninguém encontrado. Na versão real, a busca cobre todos os pacientes da exportação.</p>';
+  const p=PACS.find(x=>x.id==pac)||L[0];if(!p){$('#ficha').innerHTML='';return}
+  const row=(a)=>a.map(x=>`<div class="it"><span class="ic" style="background:${COL[x[3]]}"></span><div><b>${x[0]}</b><div class="m">${x[1]} · ${x[2]}</div></div><span></span></div>`).join('')||'<p class="demo">Nenhuma.</p>';
+  const fal=p.hist.filter(h=>h[3]=='bad').length;
+  $('#ficha').innerHTML=`<div class="card"><div class="hd"><div><span class="eb">${UN[p.u]}</span><h2 style="font-size:24px">${p.n}</h2><p class="demo">CPF ${p.cpfm} · celular final ${p.tel} · paciente desde ${p.desde}</p></div><div class="sp"></div><button class="btn g s" id="abreConv">Abrir conversa no CRM</button></div>
+  <div class="chips" style="margin:6px 0 14px">${tag(p.conv,'ac')}${tag(p.cad[1].split(':')[0].split('·')[0].trim(),p.cad[0])}${tag(fal?fal+(fal>1?' faltas':' falta')+' em 6 meses':'Sem faltas',fal>1?'bad':fal?'wa':'ok')}${p.al.map(a=>tag(a[1],a[0])).join('')}</div>
+  <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))" id="fgrid">
+   <div><h3 style="margin-bottom:8px">Próximas consultas</h3><div class="list">${row(p.prox)}</div></div>
+   <div><h3 style="margin-bottom:8px">Histórico</h3><div class="list">${row(p.hist.map(h=>[h[0],h[1],h[2],h[3]]))}</div></div>
+   <div><h3 style="margin-bottom:8px">Conversas com a Jully</h3><div class="feed">${p.jully.map(j=>`<div class="fe"><time>${j[0].split(' ')[0]}</time><span>${j[1]}</span></div>`).join('')}</div></div>
+   <div><h3 style="margin-bottom:8px">Lembretes, cadastro e documentos</h3><div class="list"><div class="it"><span class="ic" style="background:var(--acc)"></span><div><b>Lembretes</b><div class="m">${p.lemb}</div></div><span></span></div><div class="it"><span class="ic" style="background:${COL[p.cad[0]]}"></span><div><b>Cadastro</b><div class="m">${p.cad[1]}</div></div><span></span></div><div class="it"><span class="ic" style="background:var(--acc2)"></span><div><b>Documentos enviados</b><div class="m">${p.docs.join(' · ')||'Nenhum'}</div></div><span></span></div></div></div>
+  </div><p class="demo" style="margin-top:12px">Acesso registrado: você abriu esta ficha às 14h10. Dados fictícios.</p></div>`;
+  $('#abreConv').onclick=()=>toast('Na versão real, abre o card e a conversa do paciente no CRM');
+}
+$('#pq').oninput=()=>{rPac()};
+$('#plistp').onclick=e=>{const b=e.target.closest('[data-id]');if(b){pac=b.dataset.id;rPac()}};
+
+/* ---------- POR MÉDICO ---------- */
+const PM={1:[64,12.9,17,6,92,3],2:[22,9.1,24,14,81,1],3:[38,15.8,21,4,88,2],4:[44,13.6,15,8,74,4],6:[26,15.4,12,3,69,0],7:[12,8.3,14,11,60,0]};
+function rPM(){
+  const pf=PER[per],L=MED.filter(m=>okM(m.u)&&PM[m.id]);
+  $('#pmSub').textContent='Agendados, atendidos, faltas, espera, atraso e ocupação de cada profissional '+pf.lbl+'.';
+  $('#pmtb').innerHTML=L.map(m=>{const[a,f,e,at,o,en]=PM[m.id],ag=Math.round(a*pf.f),fa=f+(per=='dia'?0:per=='semana'?2.4:3.1),atd=Math.round(ag*(1-fa/100)-(per=='dia'?ag*.3:0));return `<tr><td><b>${m.n}</b><br><span class="demo">${m.e}</span></td><td>${ag}</td><td>${atd}</td><td><b style="color:${fa>16?'var(--bad)':'var(--ink)'}">${fa.toFixed(1).replace('.',',')}%</b></td><td>${e} min</td><td>${at} min</td><td>${o}%</td><td>${Math.round(en*pf.f)}</td></tr>`}).join('')+(MED.some(m=>m.s=='mes'&&okM(m.u))?`<tr><td><b>Renata Prado</b><br><span class="demo">Psicologia</span></td><td colspan="7">${tag('Desligada em janeiro','wa')}</td></tr>`:'');
+  $('#ocup').innerHTML=L.map(m=>`<div class="r"><span>${m.n}</span><div class="bar"><i style="width:${PM[m.id][4]}%;background:${PM[m.id][4]>85?'var(--acc2)':'var(--acc)'}"></i></div><b>${PM[m.id][4]}%</b></div>`).join('');
+  $('#sugest').innerHTML=[['10h30 às 11h30','27% de falta','+1 paciente por hora','bad'],['14h30 às 16h30','26% de falta','+1 paciente por hora','bad'],['8h às 10h30','19% de falta','manter','mu'],['12h30 às 13h30','6% de falta','não marcar a mais','ok']].map(x=>`<div class="it"><span class="ic" style="background:${COL[x[3]]}"></span><div><b>${x[0]}</b><div class="m">${x[1]}</div></div>${tag(x[2],x[3]=='bad'?'ac':'mu')}</div>`).join('');
+}
+
+/* ---------- FUNIL ---------- */
+const ORI=[['Instagram',210,168,74,61],['Site',96,88,49,43],['Google e anúncios',132,101,38,30],['Indicação',41,39,27,25],['Número antigo (prints do grupo)',18,15,6,5],['QR do totem',22,20,9,8]];
+function rFun(){
+  const pf=PER[per],k=per=='dia'?1/21:per=='semana'?5/21:1;
+  $('#funSub').textContent=per=='dia'?'hoje':per=='semana'?'últimos 7 dias':'mês';
+  $('#ftb').innerHTML=ORI.map(o=>{const v=o.slice(1).map(x=>Math.max(0,Math.round(x*k)));const c=v[0]?Math.round(v[3]/v[0]*100):0;return `<tr><td><b>${o[0]}</b></td><td>${v[0]}</td><td>${v[1]}</td><td>${v[2]}</td><td>${v[3]}</td><td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="width:90px;flex:none"><i style="width:${c}%;background:var(--acc)"></i></div><b style="color:var(--ink)">${c}%</b></div></td></tr>`}).join('');
+  $('#novret').innerHTML=[['Primeira consulta',Math.round(2310*k),'pacientes novos'],['Retorno',Math.round(3940*k),'a partir do 32º dia'],['Primeira resposta da Jully','44 s','mediana']].map(x=>`<div class="kpi"><span class="l">${x[0]}</span><b>${x[1]}</b><small>${x[2]}</small></div>`).join('');
+  const C=[['Particular',38],['Porto Seguro',22],['Amil',15],['Bradesco Saúde',9],['SulAmérica',7],['Outras operadoras',9]];
+  $('#conv').innerHTML=C.map(([l,v])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/38*100}%;background:${l=='Particular'?'var(--acc2)':'var(--acc)'}"></i></div><b>${v}%</b></div>`).join('');
+  {const q=Math.max(1,Math.round(31*k));$('#convNeg').textContent=q==1?`1 consulta de elegibilidade negada pelo robô ${pf.lbl}; a Jully ofereceu particular.`:`${q} consultas de elegibilidade negadas pelo robô ${pf.lbl}; a Jully ofereceu particular em todas.`}
+  $('#retv').innerHTML=[['Olga Duarte','Dr. Henrique Lima · última consulta há 47 dias'],['Pedro Henrique','Dra. Marina Alves · há 52 dias'],['Rita Silva','Bianca Souza · há 39 dias'],['João Vieira','Dr. Paulo Reis · há 61 dias']].map(r=>`<div class="it"><span class="ic" style="background:var(--wa)"></span><div><b>${r[0]}</b><div class="m">${r[1]}</div></div><span></span></div>`).join('');
+}
+function rFal2(){
+  $('#reinc').innerHTML=[['Elisa Teixeira','3 faltas · esqueceu, trânsito, sem motivo','a3'],['Lucas Barros','2 faltas · trabalho, trabalho',''],['Kátia Freitas','2 faltas · filhos ou escola, esqueceu','']].map(r=>`<div class="it"><span class="ic" style="background:var(--bad)"></span><div><b>${r[0]}</b><div class="m">${r[1]}</div></div>${r[2]?`<a class="btn s g" href="#pacientes" data-pac="${r[2]}">Ficha</a>`:'<span></span>'}</div>`).join('');
+  $('#eflem').innerHTML=[['Confirmou no lembrete',6.1],['Recebeu, sem resposta',18.7],['Não recebeu lembrete',24.5]].map(([l,v])=>`<div class="r"><span>${l}</span><div class="bar"><i style="width:${v/25*100}%;background:var(--bad)"></i></div><b>${String(v).replace('.',',')}%</b></div>`).join('');
+}
+$('#reinc').onclick=e=>{const a=e.target.closest('[data-pac]');if(a){pac=a.dataset.pac;rPac()}};
+
+/* ---------- MESA DO DIRETOR (ic-mesa.js, SQL 77) ---------- */
+const isoSP=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(d);
+function dnPeriodo(){const hoje=new Date(),fim=isoSP(hoje),i=new Date(hoje);if(per=='dia'){i.setDate(i.getDate()-6);return{ini:isoSP(i),fim,nota:'Em "Hoje" a Mesa mostra os últimos 7 dias: o dia de hoje só fecha às 23h50.'}}if(per=='semana'){i.setDate(i.getDate()-6);return{ini:isoSP(i),fim}}return{ini:fim.slice(0,8)+'01',fim}}
+function rDono(){const raiz=$('#mesa-raiz');if(!raiz||!window.ICMesa)return;const sb=window.IC_SB;if(!sb){raiz.innerHTML='<div class="card"><p class="why">Entre com a sua conta para ver a Mesa do Diretor.</p></div>';return}const p=dnPeriodo();ICMesa.montar(raiz,{sb,ini:p.ini,fim:p.fim,nota:p.nota||'',unidade:marca=='MF'?'MF':'IC'})}
+addEventListener('hashchange',()=>setTimeout(rDono,0));
+addEventListener('load',rDono); // os scripts com defer (ic-mesa.js) só existem depois do primeiro desenho
+
+
+function renderAll(){salvar();rGU();rDono();rHoje();rPend();rAg();rMed();rJully();rFal();rRest();rPac();rPM();rFun();rFal2();if(window.icReal)window.icReal()}
+window.ICP={get per(){return per},get marca(){return marca},renderAll,rDono};
+renderAll();rEsp();show();
+}
+</script>
+</body>
+</html>
