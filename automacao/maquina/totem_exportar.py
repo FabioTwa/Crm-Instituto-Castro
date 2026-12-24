@@ -36,6 +36,9 @@ class SessaoCaiu(Exception):
     pass
 
 
+PULSO_SEG = 180  # sinal de vida a cada 3 min durante a busca de CPF (alarme do banco: 15 min)
+
+
 def _sem_acento(s):
     import unicodedata
     return "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn").lower()
@@ -163,7 +166,12 @@ def exportar(pagina, rpc, cfg, motivo, log, agenda=None, estado=None):
         faltando = list(r.get("faltando") or [])
 
     buscados = sem = 0
+    pulso = (estado or {}).get("pulso")
+    ultimo_pulso = time.monotonic()
     for cod in faltando[:MAX_BUSCAS_POR_RODADA]:
+        if pulso and time.monotonic() - ultimo_pulso >= PULSO_SEG:
+            pulso()  # avisa o banco que a máquina segue viva durante a busca de CPF
+            ultimo_pulso = time.monotonic()
         time.sleep(random.uniform(*PAUSA_BUSCA))
         cpf = buscar_cpf(pagina, cod)
         buscados += 1

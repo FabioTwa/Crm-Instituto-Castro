@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import totem_exportar  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.2.2"
+VERSAO = "1.2.3"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -291,6 +291,8 @@ def main():
         log(f"programa da máquina {VERSAO} iniciado")
         estado = {}
         tarefas = {}  # estado da exportação do totem (separado do login)
+        # sinal de vida durante exportações longas (busca de CPF), para não gerar alarme falso de "sem sinal"
+        tarefas["pulso"] = lambda: sinal(cfg, "logado", "exportando agenda")
         while True:
             try:
                 with sync_playwright() as p:
