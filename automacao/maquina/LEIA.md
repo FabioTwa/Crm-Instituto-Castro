@@ -16,3 +16,15 @@ Exportação do totem: `totem_exportar.py` (madrugada 05:00-05:40 + encaixes a c
 
 Log: `%LOCALAPPDATA%\IC-Maquina\sessao_sc.log` (sem senha, sem paciente).
 Desligar a máquina: `update public.ic_maquinas set ativa = false where nome = '...';`
+
+## Portais de convênio (Porto e Amil) — `sessao_convenios.py` (SQL 69)
+Mesmo modelo do Support Clinic: perfil de navegador próprio por portal, conferência a cada 8-12 min sem digitar nada, login só quando a sessão cai, senha só do cofre. Captcha visível, código, senha recusada ou tela diferente = para e avisa ("Login automático parado (porto)" no `ic_totem_status`). Não consulta paciente: só mantém o login.
+1. Aplicar `supabase/sql/69_ic_maquina_convenios.sql` (depois do 67).
+2. Senha no cofre (SQL Editor, só o dono do banco). Porto = CPF do login **Operacional** (nunca o Master):
+   `select public.ic_maquina_definir_credenciais('porto', 'CPF', 'senha');`
+   `select public.ic_maquina_definir_credenciais('amil', 'usuario', 'senha');` (quando o acesso da Amil funcionar)
+3. No `config.json`, ligar os portais: `"portais": ["porto"]` (padrão) ou `["porto", "amil"]`. Usa a mesma chave da máquina.
+4. Teste: `python sessao_convenios.py --uma-vez --portal porto`.
+5. Iniciar com o Windows: segunda tarefa agendada "Ao fazer logon" rodando `pythonw sessao_convenios.py`.
+
+Log: `%LOCALAPPDATA%\IC-Maquina\sessao_convenios.log` (sem senha, sem paciente).

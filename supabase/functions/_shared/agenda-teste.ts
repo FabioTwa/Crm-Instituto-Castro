@@ -25,7 +25,7 @@ import { canonicoTelefone, soDigitos } from "./telefone.ts";
 import { dataLocal, partesNoFuso } from "./horario.ts";
 
 export const ETAPA_AGENDA_TESTE = "agenda_teste";
-export const CHAVES_AGENDA_TESTE = ["agenda_teste_numeros", "modelo", "persona_nome", "persona_ficha", "checkin_numeros_teste"];
+export const CHAVES_AGENDA_TESTE = ["agenda_teste_numeros", "modelo", "persona_nome", "persona_ficha", "checkin_numeros_teste", "porto_ws_ligado"];
 // Mensagens seguidas: espera este tempo e responde tudo junto.
 export const MS_AGRUPAR_AGENDA = 8000;
 // Conversa enviada a IA.
@@ -614,7 +614,8 @@ export function validarReserva(args: {
 }
 
 // ---------------------------------------------------------------------------
-// Convenio (SIMULADO no teste: ainda nao ha robo nos portais)
+// Convenio (SIMULADO no teste; Porto real pelo webservice quando
+// crm_ia_config.porto_ws_ligado = true, ver porto-ws.ts / SQL 80)
 // ---------------------------------------------------------------------------
 
 export type StatusConvenio =
