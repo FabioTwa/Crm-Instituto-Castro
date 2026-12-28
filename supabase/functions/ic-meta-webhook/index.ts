@@ -1176,7 +1176,7 @@ async function processarMensagem(
   // nada vai para card, Support Clinic, grupo ou avisos. Reacao nao e respondida.
   if (!ehEco && !phoneEhLid && canonico && messageId && mensagemFinal && tipo !== "outro" && tipo !== "reacao") {
     // Nunca lanca erro: fora do teste devolve null e o fluxo normal segue.
-    const r = await tratarAgendaTeste(supabase, canonico, messageId, mensagemFinal);
+    const r = await tratarAgendaTeste(supabase, canonico, messageId, mensagemFinal, m?.context?.id ? String(m.context.id) : null);
     if (r) return r;
   }
 

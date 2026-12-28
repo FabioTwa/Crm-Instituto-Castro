@@ -146,11 +146,30 @@ def atualizar_livres(pagina, rpc, cfg, profs, log):
 # ---------------------------------------------------------------------------
 
 def _achar_paciente(pagina, cpf):
-    dados = _json(pagina, URL_BUSCA, {"q": cpf})
-    for r in (dados or {}).get("results", []):
-        if _digitos(r.get("cpf")) == cpf:
-            return str(r.get("id"))
+    # O Support Clinic guarda o CPF com máscara; a busca pode não casar só com
+    # dígitos. Tenta os dois formatos e confere pelos dígitos.
+    for q in (cpf, _cpf_mascara(cpf)):
+        dados = _json(pagina, URL_BUSCA, {"q": q})
+        lista = dados.get("results", []) if isinstance(dados, dict) else (dados if isinstance(dados, list) else [])
+        for r in lista:
+            if isinstance(r, dict) and _digitos(r.get("cpf")) == cpf:
+                return str(r.get("id"))
+        time.sleep(random.uniform(0.5, 1.2))
     return None
+
+
+def _motivo_422(texto):
+    """Só os nomes dos campos e as mensagens de validação (sem dados do paciente)."""
+    try:
+        j = json.loads(texto or "{}")
+        erros = j.get("errors") if isinstance(j, dict) else None
+        if isinstance(erros, dict):
+            return re.sub(r"\d{3,}|\S+@\S+", "***", "; ".join(f"{k}: {str((v or [''])[0])[:80]}" for k, v in list(erros.items())[:5]))
+        if isinstance(j, dict) and j.get("message"):
+            return re.sub(r"\d{3,}|\S+@\S+", "***", str(j["message"])[:120])
+    except Exception:
+        pass
+    return "sem detalhe"
 
 
 def _cadastrar(pagina, nome, cpf, telefone):
@@ -162,7 +181,8 @@ def _cadastrar(pagina, nome, cpf, telefone):
     })
     r = _req(pagina, URL_CADASTRO, metodo="POST", corpo=corpo)
     if r.get("status") not in (200, 201, 302):
-        raise RuntimeError(f"cadastro rápido recusado ({r.get('status')})")
+        detalhe = _motivo_422(r.get("texto")) if r.get("status") == 422 else ""
+        raise RuntimeError(f"cadastro rápido recusado ({r.get('status')}{': ' + detalhe if detalhe else ''})")
 
 
 def _token_do_form(pagina, cliente, profissional):
