@@ -37,9 +37,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import totem_exportar  # noqa: E402
+import sc_agenda  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.2.3"
+VERSAO = "1.3.0"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -280,6 +281,22 @@ def ciclo(pagina, cfg, estado):
     return True
 
 
+def esperar_com_pedidos(pagina, cfg, agenda, trava, segundos):
+    """Espera até a próxima conferência, mas a cada ~10 s pergunta ao banco se
+    a Jully pediu um agendamento (agenda real, SQL 81) e grava na hora."""
+    fim = time.time() + segundos
+    while time.time() < fim:
+        time.sleep(min(sc_agenda.INTERVALO_PEDIDOS, max(0.5, fim - time.time())))
+        try:
+            if sc_agenda.pedidos(pagina, rpc, cfg, agenda, log):
+                trava.tocar()
+        except urllib.error.URLError:
+            pass  # sem internet: tenta de novo em 10 s
+        except Exception as e:
+            log(f"agenda real: falha ao conferir pedidos ({type(e).__name__}: {str(e)[:200]})")
+            time.sleep(30)
+
+
 def main():
     oculto = "--oculto" in sys.argv
     exportar_agora = "--exportar-agora" in sys.argv
@@ -291,6 +308,7 @@ def main():
         log(f"programa da máquina {VERSAO} iniciado")
         estado = {}
         tarefas = {}  # estado da exportação do totem (separado do login)
+        agenda = {}   # estado da agenda real da Jully (SQL 81)
         # sinal de vida durante exportações longas (busca de CPF), para não gerar alarme falso de "sem sinal"
         tarefas["pulso"] = lambda: sinal(cfg, "logado", "exportando agenda")
         while True:
@@ -306,11 +324,12 @@ def main():
                                     totem_exportar.exportar(pagina, rpc, cfg, "manual", log)
                                 elif logado and not uma_vez:
                                     totem_exportar.tarefas(pagina, rpc, cfg, tarefas, log)
+                                    sc_agenda.tarefas(pagina, rpc, cfg, agenda, log)
                             except urllib.error.URLError as e:
                                 log(f"sem internet ou Supabase fora ({type(e).__name__})")
                             if uma_vez:
                                 return 0
-                            time.sleep(random.uniform(*INTERVALO))
+                            esperar_com_pedidos(pagina, cfg, agenda, trava, random.uniform(*INTERVALO))
                     finally:
                         try:
                             ctx.close()
