@@ -36,6 +36,7 @@ class SessaoCaiu(Exception):
     pass
 
 
+ENTRE_SEG = 20  # a cada ~20 s na busca de CPF, atende pedido da Jully (o banco desiste em 2 min)
 PULSO_SEG = 180  # sinal de vida a cada 3 min durante a busca de CPF (alarme do banco: 15 min)
 
 
@@ -167,8 +168,12 @@ def exportar(pagina, rpc, cfg, motivo, log, agenda=None, estado=None):
 
     buscados = sem = 0
     pulso = (estado or {}).get("pulso")
-    ultimo_pulso = time.monotonic()
+    entre = (estado or {}).get("entre")
+    ultimo_pulso = ultimo_entre = time.monotonic()
     for cod in faltando[:MAX_BUSCAS_POR_RODADA]:
+        if entre and time.monotonic() - ultimo_entre >= ENTRE_SEG:
+            entre()  # pedido de agendamento da Jully não espera a busca de CPF acabar
+            ultimo_entre = time.monotonic()
         if pulso and time.monotonic() - ultimo_pulso >= PULSO_SEG:
             pulso()  # avisa o banco que a máquina segue viva durante a busca de CPF
             ultimo_pulso = time.monotonic()
