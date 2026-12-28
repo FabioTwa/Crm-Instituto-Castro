@@ -722,6 +722,11 @@ export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): 
   } catch (e) {
     console.error(LOG, "convenios pendentes:", e instanceof Error ? e.message : e);
   }
+  try {
+    await retomarReservaSc(sb, cfg, lista);
+  } catch (e) {
+    console.error(LOG, "retomar reserva:", e instanceof Error ? e.message : e);
+  }
   const { data, error } = await sb.from("ic_agt_consultas").select(COLUNAS_CONSULTA)
     .in("telefone", lista).in("status", [...STATUS_ATIVOS])
     .gt("inicio", agora.toISOString()).lt("inicio", new Date(agora.getTime() + 49 * 3600000).toISOString());
@@ -759,6 +764,31 @@ export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): 
     if (env) enviados++;
   }
   return enviados;
+}
+
+// ---------------------------------------------------------------------------
+// Reserva que o Support Clinic nao gravou (falha do sistema, ja corrigida):
+// crm_ia_config.agenda_sc_retomar = telefone(s) do teste. Uma vez so: a chave
+// e limpa ANTES de responder, e a Jully retoma sozinha, tentando de novo o
+// horario combinado com os dados que o paciente ja confirmou.
+// ---------------------------------------------------------------------------
+
+async function retomarReservaSc(sb: Supa, cfg: Record<string, string>, lista: string[]): Promise<number> {
+  const pedidos = numerosTeste(cfg.agenda_sc_retomar || "").filter((t) => lista.includes(t) && agendaRealPara(cfg, t));
+  if (!pedidos.length) return 0;
+  const { data: limpou, error } = await sb.from("crm_ia_config").update({ valor: "" })
+    .eq("chave", "agenda_sc_retomar").eq("valor", cfg.agenda_sc_retomar).select("chave");
+  if (error || !(limpou as any[])?.length) return 0; // outra rodada ja pegou
+  let feitas = 0;
+  for (const tel of pedidos) {
+    const profs = await lerProfissionais(sb, true);
+    await responderAgora(sb, cfg, tel, profs, null, "", false,
+      "A reserva anterior não foi gravada por uma falha no sistema da clínica, que já foi corrigida. " +
+      "Tente reservar AGORA de novo o mesmo horário que a pessoa confirmou, com os dados que ela já informou (use buscar_horarios e reservar), sem pedir nada de novo. " +
+      "Só diga que está confirmado se reservar der ok. Se falhar, diga que ainda não conseguiu e que a equipe vai verificar; não ofereça outro dia. Comece com uma frase curta dizendo que retornou como combinado.");
+    feitas++;
+  }
+  return feitas;
 }
 
 // ---------------------------------------------------------------------------
