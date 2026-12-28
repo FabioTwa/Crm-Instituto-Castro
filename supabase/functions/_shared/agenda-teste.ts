@@ -36,6 +36,9 @@ export const MAX_MENSAGENS_CONTEXTO = 40;
 export const DIAS_RETORNO = 32;
 // Nao oferece horario que comece em menos de 2 h.
 export const ANTECEDENCIA_MIN = 120;
+// Agenda real (Support Clinic, so no numero de teste): o robo grava na hora e
+// confere o horario no proprio Support Clinic; basta folga para gravar (encaixe do dia).
+export const ANTECEDENCIA_REAL_MIN = 45;
 // Ate quantos dias para frente a Jully procura horario.
 export const DIAS_BUSCA = 60;
 // Maior intervalo entre duas consultas do mesmo dia (multi-medico).
@@ -282,7 +285,7 @@ export function slotsDoDia(
 
 // Horarios livres REAIS (Support Clinic) de um profissional num dia local.
 function slotsReais(prof: Profissional, dia: string, agora: Date, consultasAtivas: readonly Consulta[]): ItemHorario[] {
-  const limite = agora.getTime() + ANTECEDENCIA_MIN * 60000;
+  const limite = agora.getTime() + ANTECEDENCIA_REAL_MIN * 60000;
   const doProf = consultasAtivas.filter((c) => c.profissional_id === prof.id && (STATUS_ATIVOS as readonly string[]).includes(c.status));
   const out: ItemHorario[] = [];
   for (const l of prof.livres || []) {
@@ -615,7 +618,7 @@ export function validarReserva(args: {
     if (!prof) return { ok: false, erro: "profissional_invalido", detalhe: it.profissional_id };
     const ini = new Date(it.inicio);
     if (Number.isNaN(ini.getTime())) return { ok: false, erro: "horario_invalido", detalhe: it.inicio };
-    if (ini.getTime() < args.agora.getTime() + ANTECEDENCIA_MIN * 60000) return { ok: false, erro: "antecedencia" };
+    if (ini.getTime() < args.agora.getTime() + (prof.livres ? ANTECEDENCIA_REAL_MIN : ANTECEDENCIA_MIN) * 60000) return { ok: false, erro: "antecedencia" };
     const dia = diaLocal(ini);
     const min = minutosDoDia(ini);
     // Esta dentro da grade e no passo do profissional?
