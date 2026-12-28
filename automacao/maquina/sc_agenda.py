@@ -175,7 +175,7 @@ def _motivo_422(texto):
 def _cadastrar(pagina, nome, cpf, telefone):
     cel = _cel_mascara(telefone)
     corpo = urlencode({
-        "name": nome, "telephone": cel, "cellphone": cel, "whatsapp": cel, "cpf": _cpf_mascara(cpf), "email": "",
+        "name": nome, "telephone": cel, "cellphone": cel, "whatsapp": cel, "cpf": cpf, "email": "",
         "scheduleDate": "", "health_plan": "", "professional_name": "",
         "_token": pagina.evaluate("() => (document.querySelector('meta[name=\"csrf-token\"]') || {}).content || ''"),
     })
