@@ -65,6 +65,10 @@ export function mensagemZapiParaMeta(e: any): any | null {
   };
   // Igual a Meta: na recebida o lead esta em "from"; no eco (fromMe) a casa
   // esta em "from" e o lead em "to".
+  // Resposta citando outra mensagem (o paciente "responde" um balao): igual a
+  // Meta, o id da mensagem citada vai em context.id.
+  const citada = String(e?.referenceMessageId || "").trim();
+  if (citada) m.context = { id: citada };
   if (e.fromMe === true) {
     m.from = casa;
     m.to = lead;

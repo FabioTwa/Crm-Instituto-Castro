@@ -171,13 +171,21 @@ async function nomeDoCard(sb: Supa, tel: string): Promise<string | null> {
 // Envio como pessoa (le, digita, um balao por vez)
 // ---------------------------------------------------------------------------
 
+// Ids (Z-API) dos baloes enviados, para achar a mensagem que o paciente citar.
+type Envio = { enviados: number; ids: Record<string, string> };
+
 async function enviarBaloes(sb: Supa, tel: string, baloes: string[], messageIdLido: string | null, leitura: number, simular = false): Promise<number> {
+  return (await enviarBaloesComIds(sb, tel, baloes, messageIdLido, leitura, simular)).enviados;
+}
+
+async function enviarBaloesComIds(sb: Supa, tel: string, baloes: string[], messageIdLido: string | null, leitura: number, simular = false): Promise<Envio> {
+  const ids: Record<string, string> = {};
   // Simulador (ic-agenda-simulador): nada sai pelo WhatsApp.
-  if (simular) return baloes.length;
+  if (simular) return { enviados: baloes.length, ids };
   const canal = await canalDaCasa(sb, LOG);
   if (!canal) {
     console.error(LOG, "sem canal de envio");
-    return 0;
+    return { enviados: 0, ids };
   }
   const zapi = canal.provedor === "zapi" ? { instancia: canal.instancia, token: canal.token, clientToken: canal.clientToken } : null;
   if (zapi && messageIdLido) await lerMensagemZapi(zapi, tel, messageIdLido, LOG);
@@ -189,9 +197,29 @@ async function enviarBaloes(sb: Supa, tel: string, baloes: string[], messageIdLi
       ? await enviarTextoZapi({ canal: zapi, para: tel, texto: baloes[i], prefixoLog: LOG, delayTyping: segundosDigitando(baloes[i]) })
       : await enviarTextoCanal(canal, tel, baloes[i], LOG, { simularDigitacao: true });
     if (!r.ok) break;
+    const wamid = String((r as any).wamid || "").trim();
+    if (wamid && /^[A-Za-z0-9_-]{6,80}$/.test(wamid)) ids[wamid] = baloes[i].slice(0, 600);
     enviados++;
   }
-  return enviados;
+  return { enviados, ids };
+}
+
+// Texto da mensagem que o paciente citou (um balao da Jully ou uma mensagem dele).
+async function textoCitado(sb: Supa, tel: string, citadaId: string | null): Promise<string | null> {
+  const id = String(citadaId || "").trim();
+  if (!id || !/^[A-Za-z0-9_-]{6,80}$/.test(id)) return null;
+  try {
+    const { data: daJully } = await sb.from("ic_agt_mensagens").select("dados").eq("telefone", tel).eq("de", "jully")
+      .not(`dados->ids->>${id}`, "is", null).order("id", { ascending: false }).limit(1);
+    const t = (daJully as any[])?.[0]?.dados?.ids?.[id];
+    if (t) return `Jully: ${String(t)}`;
+    const { data: doPaciente } = await sb.from("ic_agt_mensagens").select("texto").eq("telefone", tel).eq("message_id", id).limit(1);
+    const p = (doPaciente as any[])?.[0]?.texto;
+    if (p) return `Paciente: ${String(p)}`;
+  } catch (e) {
+    console.error(LOG, "mensagem citada nao encontrada:", e instanceof Error ? e.message : e);
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -527,7 +555,7 @@ async function tratarComando(sb: Supa, tel: string, comando: string, profs: Prof
 // Devolve null quando o numero nao esta no teste (o fluxo normal segue).
 // Nunca lanca erro: fora do teste qualquer falha devolve null (a Jully de
 // sempre atende); dentro do teste, a falha fica no log e nao cai na Jully de sempre.
-export async function tratarAgendaTeste(sb: Supa, telBruto: string, messageId: string, texto: string): Promise<Record<string, unknown> | null> {
+export async function tratarAgendaTeste(sb: Supa, telBruto: string, messageId: string, texto: string, citadaId: string | null = null): Promise<Record<string, unknown> | null> {
   let cfg: Record<string, string> | null = null;
   try {
     cfg = await lerConfig(sb);
@@ -541,7 +569,7 @@ export async function tratarAgendaTeste(sb: Supa, telBruto: string, messageId: s
   // O teste de check-in (SQL 64), se ligado para o mesmo numero, tem prioridade.
   if (numerosTeste(cfg.checkin_numeros_teste).includes(tel)) return null;
   try {
-    return await atenderNoTeste(sb, cfg, tel, messageId, texto);
+    return await atenderNoTeste(sb, cfg, tel, messageId, texto, false, citadaId);
   } catch (e) {
     console.error(LOG, "falhou:", e instanceof Error ? e.message : e);
     return { agenda_teste: "erro" };
@@ -550,7 +578,7 @@ export async function tratarAgendaTeste(sb: Supa, telBruto: string, messageId: s
 
 // simular = true: usado so pelo ic-agenda-simulador (telefones ficticios 5500000000NNN);
 // nao espera o agrupamento e nao envia nada pelo WhatsApp.
-export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string, messageId: string, texto: string, simular = false): Promise<Record<string, unknown> | null> {
+export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string, messageId: string, texto: string, simular = false, citadaId: string | null = null): Promise<Record<string, unknown> | null> {
 
   const agora0 = new Date();
   const real = agendaRealPara(cfg, tel) && !simular;
@@ -572,7 +600,9 @@ export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel:
   }
 
   // 1) Guarda a mensagem (toda a conversa fica no banco).
-  const entradaId = await gravarMensagem(sb, tel, "paciente", texto, null, messageId);
+  // Resposta citando uma mensagem: guarda o texto citado junto (a Jully le os dois).
+  const citada = await textoCitado(sb, tel, citadaId);
+  const entradaId = await gravarMensagem(sb, tel, "paciente", texto, citada ? { citou: citada.slice(0, 600) } : null, messageId);
   if (entradaId === null) return null;
 
   // 2) Mensagens seguidas: espera e responde tudo junto (so a ultima rodada responde).
@@ -586,6 +616,8 @@ export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel:
 // Monta o contexto, chama a IA e envia. Com "novidade" (sem mensagem nova do
 // paciente), a Jully retoma a conversa por conta propria (ex.: o convenio que
 // nao deu para conferir agora foi conferido de novo).
+const FERRAMENTAS_QUE_MUDAM = new Set(["reservar", "desmarcar", "confirmar_presenca", "registrar_motivo_falta", "passar_para_equipe"]);
+
 async function responderAgora(
   sb: Supa, cfg: Record<string, string>, tel: string, profs: Profissional[], messageId: string | null, texto: string,
   simular: boolean, novidade: string | null,
@@ -604,14 +636,17 @@ async function responderAgora(
   const linhas = ((msgs as any[]) || []).reverse();
   const pendentes: string[] = [];
   const hist: string[] = [];
+  let ultimoPacienteId = 0;
   let ultimaBusca: string | null = null;
   let convenioConferido: string | null = null;
   const convenios: Estado["convenios"] = [];
   for (const l of linhas) {
     const em = horaCurta(l.criado_em);
     if (l.de === "paciente") {
-      hist.push(`Paciente (${em}): ${l.texto}`);
-      pendentes.push(String(l.texto));
+      const cit = l.dados?.citou ? `[respondendo à mensagem citada: "${String(l.dados.citou).replace(/\s+/g, " ").slice(0, 300)}"] ` : "";
+      hist.push(`Paciente (${em}): ${cit}${l.texto}`);
+      pendentes.push(cit + String(l.texto));
+      ultimoPacienteId = Math.max(ultimoPacienteId, Number(l.id) || 0);
     } else if (l.de === "jully") {
       hist.push(`Jully (${em}): ${l.texto}`);
       pendentes.length = 0;
@@ -653,10 +688,20 @@ async function responderAgora(
   const latencia = Date.now() - inicio;
   const baloes = ia.texto ? partesDaResposta(paraWhatsApp(ia.texto)) : [...TEXTO_SEGURO_AGENDA];
 
-  // 6) Envio como pessoa.
-  const enviados = await enviarBaloes(sb, tel, baloes, messageId, ultimas.length, simular);
+  // 6) Chegou mensagem nova do paciente enquanto a IA pensava: a rodada dela
+  // responde tudo junto (evita duas respostas seguidas). So descarta se esta
+  // rodada nao mexeu na agenda (reserva/desmarcacao precisam ser contadas).
+  if (!simular && !novidade && ultimoPacienteId && !ia.ferramentas.some((f) => FERRAMENTAS_QUE_MUDAM.has(f))) {
+    const { data: nova } = await sb.from("ic_agt_mensagens").select("id").eq("telefone", tel).eq("de", "paciente")
+      .gt("id", ultimoPacienteId).limit(1);
+    if (nova && (nova as any[]).length) return { agenda_teste: "agrupada_depois" };
+  }
+
+  // 7) Envio como pessoa.
+  const envio = await enviarBaloesComIds(sb, tel, baloes, messageId, ultimas.length, simular);
+  const enviados = envio.enviados;
   await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), {
-    enviados, erro: ia.erro, ferramentas: ia.ferramentas, modelo: cfg.modelo || "claude-sonnet-5-5",
+    enviados, ids: envio.ids, erro: ia.erro, ferramentas: ia.ferramentas, modelo: cfg.modelo || "claude-sonnet-5-5",
     tokens_entrada: ia.tokensIn, tokens_saida: ia.tokensOut, latencia_ms: latencia,
   });
   if (ia.erro) console.error(LOG, "resposta com problema:", ia.erro);

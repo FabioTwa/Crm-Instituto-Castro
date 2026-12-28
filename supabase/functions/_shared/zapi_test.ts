@@ -236,3 +236,13 @@ Deno.test("numero do celular conectado: so digitos de 10 a 15", () => {
   assertEquals(numeroCelularZapi(null), null);
   assertEquals(numeroCelularZapi("1".repeat(16)), null);
 });
+
+Deno.test("resposta citando mensagem: referenceMessageId vai em context.id", () => {
+  const m = mensagemZapiParaMeta({
+    messageId: "3EB0DA149C88A9F5D00011", phone: "5511972663460", connectedPhone: "5511950612475",
+    momment: 1798487511000, text: { message: "ótimo" }, referenceMessageId: "3EB0FF206DCFC8BDDB1FE8",
+  });
+  assertEquals(m.context, { id: "3EB0FF206DCFC8BDDB1FE8" });
+  const sem = mensagemZapiParaMeta({ messageId: "X1", phone: "5511972663460", text: { message: "oi" } });
+  assertEquals(sem.context, undefined);
+});
