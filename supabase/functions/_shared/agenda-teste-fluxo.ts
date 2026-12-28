@@ -8,11 +8,12 @@
 // grupo ou avisos do time.
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import {
-  agendaTesteLigadaPara, buscarOpcoes, CHAVES_AGENDA_TESTE, type ChaveLembrete, type Consulta, conferirConvenioTeste,
+  agendaRealPara, agendaTesteLigadaPara, buscarOpcoes, CHAVES_AGENDA_TESTE, type ChaveLembrete, type Consulta, conferirConvenioTeste,
   afirmaReservaSemReservar, bloqueioDaBusca, conferirDeNovoTeste, contextoPaciente, cpfValido, notaCpfs, DIAS_CONTEXTO_AGENDA, diaLocal, FERRAMENTAS_AGENDA, historicoInicial, lembreteDevido,
   lerComandoTeste, MAX_MENSAGENS_CONTEXTO, montarPromptAgenda, motivoBloqueioAgenda, MS_AGRUPAR_AGENDA, notaInternaFalta,
   ordenarPorInicio, type Profissional, removerSecoes, resumoOpcoes, SECOES_SUBSTITUIDAS, STATUS_ATIVOS, TEXTO_AJUDA_TESTE,
   TEXTO_SEGURO_AGENDA, textoLembrete, textoPosFalta, validarReserva, diaLegivel, horaLegivel, chaveOperadora,
+  type ItemHorario, type TipoConsulta,
 } from "./agenda-teste.ts";
 import { montarSystemPrompt, paraWhatsApp, partesDaResposta } from "./ia-prompt.ts";
 import { numerosTeste } from "./ia-teste.ts";
@@ -54,16 +55,68 @@ async function gravarMensagem(
   return (data as any)?.id ?? null;
 }
 
-async function lerProfissionais(sb: Supa): Promise<Profissional[]> {
-  const { data, error } = await sb.from("ic_agt_profissionais").select("id, nome, especialidade, minutos, grade, ativo").order("ordem");
+// real = false: agenda ficticia (SQL 66). real = true: profissionais do Support
+// Clinic com os horarios livres que a maquina leu (SQL 81).
+async function lerProfissionais(sb: Supa, real = false): Promise<Profissional[]> {
+  const { data, error } = await sb.from("ic_agt_profissionais")
+    .select("id, nome, especialidade, minutos, grade, ativo, sc_profissional_id, sc_sala_id, sc_leito_id, sc_proc_primeira, sc_proc_retorno")
+    .eq("fonte", real ? "support_clinic" : "ficticia").order("ordem");
   if (error) {
-    console.error(LOG, "agenda ficticia ilegivel:", error.message);
+    console.error(LOG, "agenda ilegivel:", error.message);
     return [];
   }
-  return ((data as any[]) || []).map((p) => ({
+  const profs: Profissional[] = ((data as any[]) || []).map((p) => ({
     id: String(p.id), nome: String(p.nome), especialidade: String(p.especialidade), minutos: Number(p.minutos) || 15,
     grade: Array.isArray(p.grade) ? p.grade : [], ativo: p.ativo !== false,
+    livres: real ? [] : null,
+    sc: real ? {
+      profissional: Number(p.sc_profissional_id), sala: Number(p.sc_sala_id), leito: Number(p.sc_leito_id),
+      procPrimeira: Number(p.sc_proc_primeira), procRetorno: Number(p.sc_proc_retorno),
+    } : null,
   }));
+  if (!real || !profs.length) return profs;
+  const hoje = diaLocal(new Date());
+  const { data: hs, error: errH } = await sb.from("ic_sc_horarios").select("profissional_id, inicio, fim")
+    .in("profissional_id", profs.map((p) => p.id)).gte("dia", hoje).order("inicio").limit(5000);
+  if (errH) {
+    console.error(LOG, "horarios reais ilegiveis:", errH.message);
+    return profs;
+  }
+  const porProf = new Map(profs.map((p) => [p.id, p]));
+  for (const h of (hs as any[]) || []) {
+    porProf.get(String(h.profissional_id))?.livres?.push({ inicio: new Date(h.inicio).toISOString(), fim: new Date(h.fim).toISOString() });
+  }
+  return profs;
+}
+
+// Agenda real: a maquina dedicada grava no Support Clinic. Espera o resultado.
+const MS_ESPERA_MAQUINA = 120000;
+async function gravarNoSupportClinic(e: Estado, it: ItemHorario, prof: Profissional, nome: string, cpf: string, tipo: TipoConsulta): Promise<{ ok: true; pedido: string; sc: string } | { ok: false; erro: string; pedido: string | null }> {
+  if (!prof.sc) return { ok: false, erro: "profissional_sem_support_clinic", pedido: null };
+  const { data: id, error } = await e.sb.rpc("ic_sc_pedido_criar", { p: {
+    telefone: e.tel, paciente_nome: nome, cpf, profissional_id: prof.id, inicio: it.inicio, fim: it.fim,
+    procedimento_id: tipo === "retorno" ? prof.sc.procRetorno : prof.sc.procPrimeira,
+    sala_id: prof.sc.sala, leito_id: prof.sc.leito, nota: e.notaSc,
+  } });
+  if (error || !id) {
+    console.error(LOG, "pedido ao Support Clinic nao criado:", error?.message);
+    return { ok: false, erro: "falha_ao_gravar", pedido: null };
+  }
+  const pedido = String(id);
+  const ate = Date.now() + MS_ESPERA_MAQUINA;
+  while (Date.now() < ate) {
+    await esperar(3000);
+    const { data: r } = await e.sb.from("ic_sc_pedidos").select("status, erro, sc_agendamento_id").eq("id", pedido).maybeSingle();
+    const st = String((r as any)?.status || "");
+    if (st === "ok") return { ok: true, pedido, sc: String((r as any).sc_agendamento_id || "") };
+    if (st === "erro" || st === "expirado") return { ok: false, erro: String((r as any).erro || st), pedido };
+  }
+  // A maquina nao pegou a tempo: cancela o pedido se ainda estiver na fila.
+  await e.sb.from("ic_sc_pedidos").update({ status: "expirado", erro: "sem_resposta_da_maquina", cpf_cifrado: null, terminado_em: new Date().toISOString() })
+    .eq("id", pedido).eq("status", "pendente");
+  const { data: fim } = await e.sb.from("ic_sc_pedidos").select("status, sc_agendamento_id").eq("id", pedido).maybeSingle();
+  if ((fim as any)?.status === "ok") return { ok: true, pedido, sc: String((fim as any).sc_agendamento_id || "") };
+  return { ok: false, erro: (fim as any)?.status === "em_andamento" ? "maquina_ainda_gravando" : "sem_resposta_da_maquina", pedido };
 }
 
 function paraConsulta(l: any): Consulta {
@@ -155,6 +208,9 @@ type Estado = {
   convenios: { operadora: string; status: string; carteirinha_final: string }[];
   // SQL 80: crm_ia_config.porto_ws_ligado = true -> Porto conferida de verdade.
   portoReal: boolean;
+  // SQL 81: agenda real no Support Clinic (a maquina grava cada reserva).
+  agendaReal: boolean;
+  notaSc: string;
 };
 
 function soConsultaDoPaciente(e: Estado, id: unknown): Consulta | null {
@@ -219,11 +275,40 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
     }
     const nota = notaInternaFalta(e.historico, e.agora);
     const cpf = soDigitos(String(input.cpf));
-    const linhas = v.itens.map((it) => ({
+    // Agenda real: cada horario e gravado no Support Clinic pela maquina ANTES
+    // de virar consulta aqui. Falhou = nada e confirmado ao paciente.
+    const scIds: { pedido: string; sc: string }[] = [];
+    if (e.agendaReal) {
+      for (const it of v.itens) {
+        const prof = e.profs.find((p) => p.id === it.profissional_id)!;
+        const g = await gravarNoSupportClinic(e, it, prof, nomeCompleto, cpf, tipo);
+        await gravarMensagem(e.sb, e.tel, "ferramenta", g.ok
+          ? `support clinic: gravado ${horaLegivel(it.inicio)} ${it.especialidade} (agendamento ${g.sc || "?"})`
+          : `support clinic: NÃO gravado ${horaLegivel(it.inicio)} ${it.especialidade} (${g.erro})`, {
+          ferramenta: "support_clinic", pedido: g.pedido, ok: g.ok, erro: g.ok ? null : g.erro, sc_agendamento_id: g.ok ? g.sc : null,
+        });
+        if (!g.ok) {
+          const ocupado = /ocupad|indispon|choque/i.test(g.erro);
+          if (ocupado && e.profs.find((p) => p.id === it.profissional_id)?.livres) {
+            prof.livres = (prof.livres || []).filter((l) => l.inicio !== it.inicio);
+          }
+          return {
+            ok: false, erro: ocupado ? "horario_ocupado" : "sistema_da_clinica_nao_confirmou",
+            ja_gravados: scIds.length,
+            orientacao: ocupado
+              ? "Esse horário acabou de ser ocupado na agenda da clínica. Busque de novo e ofereça outro."
+              : "Não deu para confirmar no sistema da clínica agora. Não diga que está marcado; diga que vai confirmar e já retorna, sem detalhes técnicos.",
+          };
+        }
+        scIds.push({ pedido: g.pedido, sc: g.sc });
+      }
+    }
+    const linhas = v.itens.map((it, i) => ({
       telefone: e.tel, paciente_nome: nomeCompleto, cpf_final: cpf.slice(-4), profissional_id: it.profissional_id,
       profissional_nome: it.profissional, especialidade: it.especialidade, inicio: it.inicio, fim: it.fim, tipo, pagamento: op === "particular" ? "particular" : pagamento,
       carteirinha_final: input?.carteirinha ? soDigitos(String(input.carteirinha)).slice(-4) : null, status: "agendada",
       pedido_medico_retorno: !!input?.pedido_medico_retorno, nota_interna: nota, origem: "jully",
+      ...(e.agendaReal ? { sc_pedido_id: scIds[i]?.pedido ?? null, sc_agendamento_id: scIds[i]?.sc || null } : {}),
     }));
     const { data, error } = await e.sb.from("ic_agt_consultas").insert(linhas).select(COLUNAS_CONSULTA);
     if (error) {
@@ -374,14 +459,18 @@ function horaCurta(iso: string): string {
 // Comandos do numero de teste
 // ---------------------------------------------------------------------------
 
-async function tratarComando(sb: Supa, tel: string, comando: string, profs: Profissional[], agora: Date, messageId: string, simular = false): Promise<Record<string, unknown>> {
+async function tratarComando(sb: Supa, tel: string, comando: string, profs: Profissional[], agora: Date, messageId: string, simular = false, real = false): Promise<Record<string, unknown>> {
   const nome = await nomeDoCard(sb, tel);
   let resposta: string[] = [];
   if (comando === "reiniciar") {
     await sb.from("ic_agt_consultas").delete().eq("telefone", tel);
     await sb.from("ic_agt_mensagens").delete().eq("telefone", tel);
-    await semearHistorico(sb, tel, nome, profs, agora);
-    resposta = ["🧪 Teste reiniciado: conversa apagada e histórico inicial recriado (gastro há 50 dias, endócrino há 20 dias, falta na nutrição às 10h45 e psicologia desmarcada). Pode começar a conversa."];
+    if (real) {
+      resposta = ["🧪 Teste reiniciado: conversa apagada. Agenda REAL do Support Clinic (agendamentos com a descrição de teste). O que já foi gravado no Support Clinic continua lá até ser desmarcado."];
+    } else {
+      await semearHistorico(sb, tel, nome, profs, agora);
+      resposta = ["🧪 Teste reiniciado: conversa apagada e histórico inicial recriado (gastro há 50 dias, endócrino há 20 dias, falta na nutrição às 10h45 e psicologia desmarcada). Pode começar a conversa."];
+    }
   } else if (comando === "agenda") {
     const cs = ordenarPorInicio(await consultasDo(sb, tel));
     resposta = [cs.length
@@ -464,9 +553,10 @@ export async function tratarAgendaTeste(sb: Supa, telBruto: string, messageId: s
 export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel: string, messageId: string, texto: string, simular = false): Promise<Record<string, unknown> | null> {
 
   const agora0 = new Date();
-  const profs = await lerProfissionais(sb);
+  const real = agendaRealPara(cfg, tel) && !simular;
+  const profs = await lerProfissionais(sb, real);
   if (!profs.length) {
-    console.error(LOG, "agenda ficticia vazia (SQL 66 aplicado?)");
+    console.error(LOG, real ? "agenda real vazia (SQL 81 aplicado?)" : "agenda ficticia vazia (SQL 66 aplicado?)");
     return null;
   }
   // Idempotencia: a mesma mensagem (reenvio do provedor) nao responde duas vezes.
@@ -477,8 +567,8 @@ export async function atenderNoTeste(sb: Supa, cfg: Record<string, string>, tel:
   if (comando) {
     // Primeiro uso: cria o historico inicial antes do comando.
     const { count } = await sb.from("ic_agt_consultas").select("id", { count: "exact", head: true }).eq("telefone", tel);
-    if (!count && comando !== "reiniciar") await semearHistorico(sb, tel, await nomeDoCard(sb, tel), profs, agora0);
-    return await tratarComando(sb, tel, comando, profs, agora0, messageId, simular);
+    if (!count && comando !== "reiniciar" && !real) await semearHistorico(sb, tel, await nomeDoCard(sb, tel), profs, agora0);
+    return await tratarComando(sb, tel, comando, profs, agora0, messageId, simular, real);
   }
 
   // 1) Guarda a mensagem (toda a conversa fica no banco).
@@ -502,8 +592,9 @@ async function responderAgora(
 ): Promise<Record<string, unknown>> {
   const agora = new Date();
   const nome = await nomeDoCard(sb, tel);
+  const real = agendaRealPara(cfg, tel) && !simular;
   const { count } = await sb.from("ic_agt_consultas").select("id", { count: "exact", head: true }).eq("telefone", tel);
-  if (!count) await semearHistorico(sb, tel, nome, profs, agora);
+  if (!count && !real) await semearHistorico(sb, tel, nome, profs, agora);
   const historico = await consultasDo(sb, tel);
 
   // 3) Conversa dos ultimos dias (paciente, Jully e o que as ferramentas fizeram).
@@ -555,7 +646,8 @@ async function responderAgora(
   });
 
   // 5) IA com ferramentas.
-  const estado: Estado = { sb, tel, agora, profs, historico, nome, convenios, portoReal: cfg.porto_ws_ligado === "true" && !simular };
+  const estado: Estado = { sb, tel, agora, profs, historico, nome, convenios, portoReal: cfg.porto_ws_ligado === "true" && !simular,
+    agendaReal: real, notaSc: (cfg.agenda_sc_nota || "TESTE CRM - NÃO ATENDER. Agendado pela Jully (WhatsApp).").slice(0, 300) };
   const inicio = Date.now();
   const ia = await responderComIA(estado, cfg, sistema, conversa);
   const latencia = Date.now() - inicio;
@@ -646,7 +738,6 @@ async function conveniosPendentes(sb: Supa, cfg: Record<string, string>, lista: 
   // Ultima conferencia de cada telefone: so repesca se ela foi portal_indisponivel.
   const ultima = new Map<string, any>();
   for (const l of (data as any[]) || []) ultima.set(String(l.telefone), l);
-  const profs = await lerProfissionais(sb);
   let feitas = 0;
   for (const [tel, l] of ultima) {
     if (l.dados?.resultado !== "portal_indisponivel" || String(l.criado_em) > ate) continue;
@@ -662,6 +753,7 @@ async function conveniosPendentes(sb: Supa, cfg: Record<string, string>, lista: 
       ...(real && r.status === "portal_indisponivel" ? { carteirinha_repescagem: l.dados?.carteirinha_repescagem } : {}),
     });
     if (id === null) continue;
+    const profs = await lerProfissionais(sb, agendaRealPara(cfg, tel));
     await responderAgora(sb, cfg, tel, profs, null, "", false,
       `Você conferiu de novo o convênio ${r.operadora} e agora deu: ${r.status}. ${r.orientacao} Avise a pessoa em uma frase e, se ela ainda quiser marcar, busque e ofereça os horários pelo convênio.`);
     feitas++;

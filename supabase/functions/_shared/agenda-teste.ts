@@ -25,7 +25,7 @@ import { canonicoTelefone, soDigitos } from "./telefone.ts";
 import { dataLocal, partesNoFuso } from "./horario.ts";
 
 export const ETAPA_AGENDA_TESTE = "agenda_teste";
-export const CHAVES_AGENDA_TESTE = ["agenda_teste_numeros", "modelo", "persona_nome", "persona_ficha", "checkin_numeros_teste", "porto_ws_ligado"];
+export const CHAVES_AGENDA_TESTE = ["agenda_teste_numeros", "modelo", "persona_nome", "persona_ficha", "checkin_numeros_teste", "porto_ws_ligado", "agenda_sc_real_numeros", "agenda_sc_nota"];
 // Mensagens seguidas: espera este tempo e responde tudo junto.
 export const MS_AGRUPAR_AGENDA = 8000;
 // Conversa enviada a IA.
@@ -46,6 +46,12 @@ export const TAXA_OCUPADA = 45;
 export const LEMBRETE_HORA_INICIO = 7;
 export const LEMBRETE_HORA_FIM = 21;
 
+// Agenda REAL no Support Clinic (SQL 81): numeros em crm_ia_config.agenda_sc_real_numeros.
+export function agendaRealPara(cfg: Record<string, string>, telefone: string): boolean {
+  const tel = canonicoTelefone(telefone);
+  return numerosTeste(cfg.agenda_sc_real_numeros).some((n) => canonicoTelefone(n) === tel);
+}
+
 export function agendaTesteLigadaPara(cfg: Record<string, string>, telefone: string): boolean {
   const lista = numerosTeste(cfg.agenda_teste_numeros);
   return lista.length > 0 && lista.includes(canonicoTelefone(telefone));
@@ -63,6 +69,10 @@ export type Profissional = {
   minutos: number;
   grade: GradeDia[];
   ativo: boolean;
+  // Agenda REAL (SQL 81): horarios livres lidos do Support Clinic pela maquina.
+  // Presente = substitui a grade e a ocupacao ficticia.
+  livres?: { inicio: string; fim: string }[] | null;
+  sc?: { profissional: number; sala: number; leito: number; procPrimeira: number; procRetorno: number } | null;
 };
 
 export const STATUS_ATIVOS = ["agendada", "confirmada"] as const;
@@ -240,6 +250,7 @@ export function slotsDoDia(
   consultasAtivas: readonly Consulta[],
 ): ItemHorario[] {
   if (!prof.ativo || FERIADOS.has(dia)) return [];
+  if (prof.livres) return slotsReais(prof, dia, agora, consultasAtivas);
   const dow = diaSemana(dia);
   const [a, m, d] = dia.split("-").map(Number);
   const passo = Math.max(10, Math.min(120, Math.floor(prof.minutos || 15)));
@@ -265,6 +276,24 @@ export function slotsDoDia(
         hora: horaDeMinutos(t),
       });
     }
+  }
+  return out.sort((x, y) => x.inicio.localeCompare(y.inicio));
+}
+
+// Horarios livres REAIS (Support Clinic) de um profissional num dia local.
+function slotsReais(prof: Profissional, dia: string, agora: Date, consultasAtivas: readonly Consulta[]): ItemHorario[] {
+  const limite = agora.getTime() + ANTECEDENCIA_MIN * 60000;
+  const doProf = consultasAtivas.filter((c) => c.profissional_id === prof.id && (STATUS_ATIVOS as readonly string[]).includes(c.status));
+  const out: ItemHorario[] = [];
+  for (const l of prof.livres || []) {
+    const ini = new Date(l.inicio), fim = new Date(l.fim);
+    if (Number.isNaN(ini.getTime()) || Number.isNaN(fim.getTime()) || diaLocal(ini) !== dia) continue;
+    if (ini.getTime() < limite) continue;
+    if (doProf.some((c) => sobrepoe(ini.getTime(), fim.getTime(), Date.parse(c.inicio), Date.parse(c.fim)))) continue;
+    out.push({
+      profissional_id: prof.id, profissional: prof.nome, especialidade: prof.especialidade,
+      inicio: ini.toISOString(), fim: fim.toISOString(), hora: horaDeMinutos(minutosDoDia(ini)),
+    });
   }
   return out.sort((x, y) => x.inicio.localeCompare(y.inicio));
 }
@@ -592,7 +621,7 @@ export function validarReserva(args: {
     // Esta dentro da grade e no passo do profissional?
     const daGrade = slotsDoDia(prof, dia, args.agora, [])
       .find((s) => s.inicio === ini.toISOString());
-    const naGrade = (prof.grade || []).some((g) => {
+    const naGrade = prof.livres ? true : (prof.grade || []).some((g) => {
       const a = hhmm(g.inicio), b = hhmm(g.fim);
       return Number(g.dia_semana) === diaSemana(dia) && a !== null && b !== null && min >= a && min + prof.minutos <= b && (min - a) % prof.minutos === 0;
     });

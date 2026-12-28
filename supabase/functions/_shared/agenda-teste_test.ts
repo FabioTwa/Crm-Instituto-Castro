@@ -287,3 +287,24 @@ Deno.test("prompt: tira a regra antiga da central conferir o convenio depois", (
   assert(!/depois que o agendamento é concluído/.test(base));
   assert(!/verifica a elegibilidade do convênio depois do agendamento/.test(base));
 });
+
+// Agenda REAL (SQL 81): horarios livres vindos do Support Clinic.
+Deno.test("agenda real: usa so os livres do Support Clinic e respeita a antecedencia", () => {
+  const sonia: Profissional = {
+    id: "sc-51747", nome: "Dra. Sonia", especialidade: "Nutrição", minutos: 20, ativo: true, grade: [],
+    livres: [
+      { inicio: "2026-12-16T17:20:00Z", fim: "2026-12-16T17:40:00Z" }, // 14h20, menos de 2 h: fora
+      { inicio: "2026-12-17T12:20:00Z", fim: "2026-12-17T12:40:00Z" }, // quinta 9h20
+      { inicio: "2026-12-17T12:40:00Z", fim: "2026-12-17T13:00:00Z" },
+    ],
+  };
+  assertEquals(slotsDoDia(sonia, "2026-12-16", AGORA, []).length, 0);
+  const s = slotsDoDia(sonia, "2026-12-17", AGORA, []);
+  assertEquals(s.map((x) => x.hora), ["9h20", "9h40"]);
+  const ok = validarReserva({ itens: [{ profissional_id: "sc-51747", inicio: "2026-12-17T12:40:00.000Z" }], profissionais: [sonia], consultasAtivas: [], historico: [], tipo: "primeira", agora: AGORA });
+  assert(ok.ok);
+  const fora = validarReserva({ itens: [{ profissional_id: "sc-51747", inicio: "2026-12-17T13:00:00.000Z" }], profissionais: [sonia], consultasAtivas: [], historico: [], tipo: "primeira", agora: AGORA });
+  assert(!fora.ok && fora.erro === "horario_ocupado");
+  const r = buscarOpcoes({ profissionais: [sonia], consultasAtivas: [], historico: [], especialidades: ["nutrição"], tipo: "primeira", agora: AGORA });
+  assert(r.ok && r.opcoes.length >= 1 && r.opcoes[0].itens[0].hora === "9h20");
+});

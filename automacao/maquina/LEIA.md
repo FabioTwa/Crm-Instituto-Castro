@@ -28,3 +28,10 @@ Mesmo modelo do Support Clinic: perfil de navegador próprio por portal, confer�
 5. Iniciar com o Windows: segunda tarefa agendada "Ao fazer logon" rodando `pythonw sessao_convenios.py`.
 
 Log: `%LOCALAPPDATA%\IC-Maquina\sessao_convenios.log` (sem senha, sem paciente).
+
+## Agenda real da Jully no Support Clinic — `sc_agenda.py` (SQL 81, versão 1.3.0)
+Roda dentro do `sessao_sc.py` (mesma sessão, nada novo para instalar além dos arquivos). Só faz algo quando `crm_ia_config.agenda_sc_real_numeros` tem número (vazio = desligado).
+- Horários livres: a cada ~30 min (seg-sáb, 06h30-20h) lê "Horários disponíveis" dos profissionais com `fonte = 'support_clinic'` em `ic_agt_profissionais`, nos próximos 10 dias úteis, e grava em `ic_sc_horarios`.
+- Pedidos: a cada ~10 s pergunta ao banco (`ic_maquina_sc_pedido_pegar`). Para cada pedido: acha o paciente pelo CPF (ou cadastro rápido, sem envio ao paciente), confere no `validar`, envia o formulário de agendar (tipo Simples, descrição de `agenda_sc_nota`) e confere na agenda do dia. A Jully só confirma ao paciente depois do "ok".
+- Atualizar: copiar `sessao_sc.py` e `sc_agenda.py` para a pasta do programa e reiniciar a tarefa "IC Maquina - Support Clinic".
+Log: mesmo `sessao_sc.log`, linhas "agenda real:" (sem paciente).
