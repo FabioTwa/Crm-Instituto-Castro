@@ -40,7 +40,7 @@ import totem_exportar  # noqa: E402
 import sc_agenda  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.3.0"
+VERSAO = "1.3.1"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -315,6 +315,8 @@ def main():
             try:
                 with sync_playwright() as p:
                     ctx, pagina = abrir(p, oculto)
+                    # pedidos da Jully também no meio da busca de CPF do totem
+                    tarefas["entre"] = lambda: sc_agenda.pedidos_no_meio(pagina, rpc, cfg, agenda, log)
                     try:
                         while True:
                             trava.tocar()

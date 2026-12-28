@@ -126,7 +126,12 @@ def ler_livres(pagina, prof, dia):
     return []
 
 
-def atualizar_livres(pagina, rpc, cfg, profs, log):
+def atualizar_livres(pagina, rpc, cfg, profs, log, entre=None):
+    """Lê os livres profissional a profissional. `entre` é chamado depois de
+    gravar cada um no banco, para atender pedidos da Jully no meio da leitura
+    (a função do banco desiste do pedido em 2 min). Chamar só ENTRE
+    profissionais: um pedido gravado aqui já tira o horário da lista (status
+    ok) e os profissionais ainda não lidos vêm do Support já ocupados."""
     total = 0
     dias = _dias_uteis(DIAS_UTEIS_LIVRES)
     for prof in profs:
@@ -138,6 +143,8 @@ def atualizar_livres(pagina, rpc, cfg, profs, log):
         if not r.get("ok"):
             raise RuntimeError(f"banco recusou os horários ({r.get('erro')})")
         total += r.get("horarios") or 0
+        if entre:
+            entre()
     log(f"agenda real: {total} horários livres lidos de {len(profs)} profissional(is)")
 
 
@@ -145,10 +152,12 @@ def atualizar_livres(pagina, rpc, cfg, profs, log):
 # 2. Gravação de um agendamento
 # ---------------------------------------------------------------------------
 
-def _achar_paciente(pagina, cpf):
-    # O Support Clinic guarda o CPF com máscara; a busca pode não casar só com
-    # dígitos. Tenta os dois formatos e confere pelos dígitos.
-    for q in (cpf, _cpf_mascara(cpf)):
+def _achar_paciente(pagina, cpf, nome=None):
+    # Regra do Fabio: o paciente é achado SEMPRE pelo CPF, mesmo com nome
+    # diferente. A busca pode não casar só com dígitos, então tenta dígitos,
+    # máscara e, por último, o nome; aceita só quem tem o MESMO CPF.
+    buscas = [cpf, _cpf_mascara(cpf)] + ([nome.strip()] if nome and nome.strip() else [])
+    for q in buscas:
         dados = _json(pagina, URL_BUSCA, {"q": q})
         lista = dados.get("results", []) if isinstance(dados, dict) else (dados if isinstance(dados, list) else [])
         for r in lista:
@@ -229,13 +238,13 @@ def gravar(pagina, p, log):
     if quando < hoje + dt.timedelta(minutes=30) or quando.isoweekday() == 7:
         return {"ok": False, "erro": "horario_invalido"}
 
-    cliente = _achar_paciente(pagina, cpf)
+    cliente = _achar_paciente(pagina, cpf, p.get("nome"))
     novo = False
     if not cliente:
         time.sleep(random.uniform(1, 2))
         _cadastrar(pagina, p["nome"], cpf, p.get("telefone"))
         time.sleep(random.uniform(1, 2))
-        cliente = _achar_paciente(pagina, cpf)
+        cliente = _achar_paciente(pagina, cpf, p.get("nome"))
         if not cliente:
             return {"ok": False, "erro": "cadastro_nao_confirmado"}
         novo = True
@@ -307,6 +316,19 @@ def pedidos(pagina, rpc, cfg, estado, log):
     return True
 
 
+def pedidos_no_meio(pagina, rpc, cfg, estado, log):
+    """Atende um pedido da Jully no meio de uma tarefa longa (leitura dos
+    livres, exportação do totem). Nunca derruba a tarefa: erro de rede ou do
+    banco só fica no log e a tarefa segue."""
+    try:
+        return pedidos(pagina, rpc, cfg, estado, log)
+    except SessaoCaiu:
+        raise
+    except Exception as e:
+        log(f"agenda real: falha ao conferir pedidos no meio da tarefa ({type(e).__name__}: {str(e)[:200]})")
+        return False
+
+
 def tarefas(pagina, rpc, cfg, estado, log):
     """Horários livres de tempos em tempos (só quando o teste real está ligado)."""
     agora = dt.datetime.now(FUSO)
@@ -321,7 +343,8 @@ def tarefas(pagina, rpc, cfg, estado, log):
         if not r.get("ok") or not r.get("ligado"):
             estado["livres_em"] = time.time()
             return
-        atualizar_livres(pagina, rpc, cfg, r.get("profissionais") or [], log)
+        atualizar_livres(pagina, rpc, cfg, r.get("profissionais") or [], log,
+                         entre=lambda: pedidos_no_meio(pagina, rpc, cfg, estado, log))
         estado["livres_em"] = time.time()
     except SessaoCaiu:
         estado["falha_em"] = time.time()
