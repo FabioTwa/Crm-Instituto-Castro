@@ -239,6 +239,10 @@ type Estado = {
   // SQL 81: agenda real no Support Clinic (a maquina grava cada reserva).
   agendaReal: boolean;
   notaSc: string;
+  // Rodada da nova tentativa automatica (o paciente ja ouviu "estou finalizando").
+  retomadaAuto?: boolean;
+  // Falhou de novo e ha outra tentativa marcada: nao manda mensagem nesta rodada.
+  silenciar?: boolean;
 };
 
 function soConsultaDoPaciente(e: Estado, id: unknown): Consulta | null {
@@ -320,12 +324,18 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
           if (ocupado && e.profs.find((p) => p.id === it.profissional_id)?.livres) {
             prof.livres = (prof.livres || []).filter((l) => l.inicio !== it.inicio);
           }
+          // Falha tecnica (robo fora, ocupado ou reiniciando): a Jully tenta de
+          // novo sozinha e o paciente recebe uma mensagem so, com o resultado.
+          const tentativa = ocupado ? 0 : await agendarNovaTentativa(e, it);
+          if (tentativa && e.retomadaAuto) e.silenciar = true;
           return {
             ok: false, erro: ocupado ? "horario_ocupado" : "sistema_da_clinica_nao_confirmou",
             ja_gravados: scIds.length,
             orientacao: ocupado
               ? "Esse horário acabou de ser ocupado na agenda da clínica. Busque de novo e ofereça outro."
-              : "Não deu para confirmar no sistema da clínica agora. Não diga que está marcado; diga que vai confirmar e já retorna, sem detalhes técnicos.",
+              : tentativa
+                ? "A reserva ainda está sendo finalizada no sistema da clínica e você vai tentar de novo sozinha em poucos minutos. Diga numa frase curta que está finalizando a reserva e confirma aqui em instantes. Não diga que falhou, não diga que está marcado e não ofereça outro horário."
+                : "Não deu para confirmar no sistema da clínica agora. Não diga que está marcado; diga que vai confirmar e já retorna, sem detalhes técnicos.",
           };
         }
         scIds.push({ pedido: g.pedido, sc: g.sc });
@@ -620,7 +630,7 @@ const FERRAMENTAS_QUE_MUDAM = new Set(["reservar", "desmarcar", "confirmar_prese
 
 async function responderAgora(
   sb: Supa, cfg: Record<string, string>, tel: string, profs: Profissional[], messageId: string | null, texto: string,
-  simular: boolean, novidade: string | null,
+  simular: boolean, novidade: string | null, retomadaAuto = false,
 ): Promise<Record<string, unknown>> {
   const agora = new Date();
   const nome = await nomeDoCard(sb, tel);
@@ -682,7 +692,8 @@ async function responderAgora(
 
   // 5) IA com ferramentas.
   const estado: Estado = { sb, tel, agora, profs, historico, nome, convenios, portoReal: cfg.porto_ws_ligado === "true" && !simular,
-    agendaReal: real, notaSc: (cfg.agenda_sc_nota || "TESTE CRM - NÃO ATENDER. Agendado pela Jully (WhatsApp).").slice(0, 300) };
+    agendaReal: real, notaSc: (cfg.agenda_sc_nota || "TESTE CRM - NÃO ATENDER. Agendado pela Jully (WhatsApp).").slice(0, 300),
+    retomadaAuto };
   const inicio = Date.now();
   const ia = await responderComIA(estado, cfg, sistema, conversa);
   const latencia = Date.now() - inicio;
@@ -695,6 +706,15 @@ async function responderAgora(
     const { data: nova } = await sb.from("ic_agt_mensagens").select("id").eq("telefone", tel).eq("de", "paciente")
       .gt("id", ultimoPacienteId).limit(1);
     if (nova && (nova as any[]).length) return { agenda_teste: "agrupada_depois" };
+  }
+
+  // 6b) Nova tentativa automatica que falhou de novo, com outra ja marcada:
+  // segura a mensagem (o paciente so recebe o resultado final).
+  if (estado.silenciar) {
+    await gravarMensagem(sb, tel, "sistema", "reserva ainda não gravada; nova tentativa automática marcada (mensagem segurada)", {
+      ferramentas: ia.ferramentas, segurada: baloes.join("\n\n").slice(0, 500),
+    });
+    return { agenda_teste: "segurada_nova_tentativa" };
   }
 
   // 7) Envio como pessoa.
@@ -726,6 +746,11 @@ export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): 
     await retomarReservaSc(sb, cfg, lista);
   } catch (e) {
     console.error(LOG, "retomar reserva:", e instanceof Error ? e.message : e);
+  }
+  try {
+    await retomarAutomatico(sb, cfg, lista);
+  } catch (e) {
+    console.error(LOG, "nova tentativa automatica:", e instanceof Error ? e.message : e);
   }
   const { data, error } = await sb.from("ic_agt_consultas").select(COLUNAS_CONSULTA)
     .in("telefone", lista).in("status", [...STATUS_ATIVOS])
@@ -786,6 +811,103 @@ async function retomarReservaSc(sb: Supa, cfg: Record<string, string>, lista: st
       "A reserva anterior não foi gravada por uma falha no sistema da clínica, que já foi corrigida. " +
       "Tente reservar AGORA de novo o mesmo horário que a pessoa confirmou, com os dados que ela já informou (use buscar_horarios e reservar), sem pedir nada de novo. " +
       "Só diga que está confirmado se reservar der ok. Se falhar, diga que ainda não conseguiu e que a equipe vai verificar; não ofereça outro dia. Comece com uma frase curta dizendo que retornou como combinado.");
+    feitas++;
+  }
+  return feitas;
+}
+
+// ---------------------------------------------------------------------------
+// Nova tentativa AUTOMATICA (Fabio, 28/12): falha tecnica ao gravar no Support
+// Clinic (robo fora, ocupado ou reiniciando) -> ate MAX_TENTATIVAS_SC em
+// JANELA_TENTATIVAS_MIN, uma a cada ESPERA_TENTATIVA_MIN, so com a maquina
+// viva. Fila em crm_ia_config.agenda_sc_retomar_auto (JSON [{tel, depois}]).
+// Chamado junto com os lembretes (1x por minuto).
+// ---------------------------------------------------------------------------
+
+const MAX_TENTATIVAS_SC = 3;
+const JANELA_TENTATIVAS_MIN = 20;
+const ESPERA_TENTATIVA_MIN = 2;
+const DESISTE_SEM_MAQUINA_MIN = 15;
+
+type Tentativa = { tel: string; depois: string };
+
+export function lerFilaTentativas(valor: string | undefined): Tentativa[] {
+  try {
+    const v = JSON.parse(valor || "[]");
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.tel === "string" && typeof x.depois === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+async function gravarFila(sb: Supa, antes: string, fila: Tentativa[]): Promise<boolean> {
+  const { data, error } = await sb.from("crm_ia_config").update({ valor: JSON.stringify(fila) })
+    .eq("chave", "agenda_sc_retomar_auto").eq("valor", antes).select("chave");
+  return !error && !!(data as any[])?.length;
+}
+
+// Devolve o numero da tentativa (1..MAX) ou 0 se nao marcou outra.
+async function agendarNovaTentativa(e: Estado, it: ItemHorario): Promise<number> {
+  try {
+    const desde = new Date(Date.now() - JANELA_TENTATIVAS_MIN * 60000).toISOString();
+    const { data: falhas } = await e.sb.from("ic_sc_pedidos").select("erro")
+      .eq("telefone", e.tel).eq("profissional_id", it.profissional_id).eq("inicio", it.inicio)
+      .in("status", ["erro", "expirado"]).gte("criado_em", desde);
+    const tecnicas = ((falhas as any[]) || []).filter((f) => !/^horario_ocupado/i.test(String(f.erro || ""))).length;
+    if (tecnicas >= MAX_TENTATIVAS_SC) return 0;
+    for (let i = 0; i < 3; i++) {
+      const { data: row } = await e.sb.from("crm_ia_config").select("valor").eq("chave", "agenda_sc_retomar_auto").maybeSingle();
+      if (!row) {
+        console.error(LOG, "nova tentativa: chave agenda_sc_retomar_auto ausente");
+        return 0;
+      }
+      const antes = String((row as any).valor ?? "");
+      const fila = lerFilaTentativas(antes).filter((x) => x.tel !== e.tel);
+      fila.push({ tel: e.tel, depois: new Date(Date.now() + ESPERA_TENTATIVA_MIN * 60000).toISOString() });
+      if (await gravarFila(e.sb, antes, fila)) return tecnicas || 1;
+    }
+  } catch (err) {
+    console.error(LOG, "nova tentativa nao marcada:", err instanceof Error ? err.message : err);
+  }
+  return 0;
+}
+
+async function maquinaScViva(sb: Supa): Promise<boolean> {
+  const { data } = await sb.from("ic_maquinas").select("sessoes").limit(20);
+  const limite = Date.now() - DESISTE_SEM_MAQUINA_MIN * 60000;
+  return ((data as any[]) || []).some((m) => {
+    const s = m?.sessoes?.support_clinic;
+    return !!s && ["logado", "relogou"].includes(String(s.estado)) && new Date(String(s.em)).getTime() >= limite;
+  });
+}
+
+async function retomarAutomatico(sb: Supa, cfg: Record<string, string>, lista: string[]): Promise<number> {
+  const antes = cfg.agenda_sc_retomar_auto ?? "";
+  const fila = lerFilaTentativas(antes);
+  if (!fila.length) return 0;
+  const agora = Date.now();
+  const vencidas = fila.filter((x) => new Date(x.depois).getTime() <= agora);
+  if (!vencidas.length) return 0;
+  const viva = await maquinaScViva(sb);
+  // Sem maquina: espera ate DESISTE_SEM_MAQUINA_MIN; depois desiste e avisa.
+  const fazer = vencidas.filter((x) => viva || agora - new Date(x.depois).getTime() >= DESISTE_SEM_MAQUINA_MIN * 60000);
+  if (!fazer.length) return 0;
+  const resto = fila.filter((x) => !fazer.includes(x));
+  if (!(await gravarFila(sb, antes, resto))) return 0; // outra rodada ja pegou
+  let feitas = 0;
+  for (const t of fazer) {
+    if (!lista.includes(t.tel) || !agendaRealPara(cfg, t.tel)) continue;
+    const profs = await lerProfissionais(sb, true);
+    if (viva) {
+      await responderAgora(sb, cfg, t.tel, profs, null, "", false,
+        "Você disse à pessoa que estava finalizando a reserva. Tente reservar AGORA de novo o mesmo horário que ela confirmou, com os dados que ela já informou (use buscar_horarios e reservar), sem pedir nada de novo. " +
+        "Se reservar der ok, confirme a consulta. Se o horário tiver sido ocupado, peça desculpas e ofereça os próximos horários. " +
+        "Se ainda falhar, diga que não conseguiu concluir agora e que a equipe vai verificar, sem detalhes técnicos. Não repita cumprimento.", true);
+    } else {
+      await responderAgora(sb, cfg, t.tel, profs, null, "", false,
+        "Você disse à pessoa que estava finalizando a reserva, mas o sistema da clínica continua sem responder. Não tente reservar de novo agora. " +
+        "Diga que ainda não conseguiu concluir a reserva e que a equipe vai verificar; não diga que está marcado e não ofereça outro dia. Não repita cumprimento.");
+    }
     feitas++;
   }
   return feitas;
