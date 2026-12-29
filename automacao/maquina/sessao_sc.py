@@ -40,7 +40,7 @@ import totem_exportar  # noqa: E402
 import sc_agenda  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.3.1"
+VERSAO = "1.3.2"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -93,7 +93,24 @@ def rpc(cfg, funcao, corpo):
         return json.loads(r.read().decode("utf-8") or "{}")
 
 
+PULSO_VIDA_SEG = 180  # sinal de vida a cada 3 min também com o robô ocupado (alarme do banco: 15 min)
+_ultimo_sinal = {"estado": None, "em": 0.0}
+
+
+def pulso_vida(cfg, detalhe="ocupado"):
+    """Repete o sinal "logado" se o último foi logado/relogou e já passou
+    PULSO_VIDA_SEG. Chamado no meio das esperas e das tarefas longas (leitura
+    dos livres, pedidos da Jully), que antes ficavam sem sinal e geravam
+    alarme falso de "máquina sem sinal". Nunca mascara "precisa_pessoa"."""
+    if _ultimo_sinal["estado"] not in ("logado", "relogou"):
+        return
+    if time.time() - _ultimo_sinal["em"] < PULSO_VIDA_SEG:
+        return
+    sinal(cfg, "logado", detalhe)
+
+
 def sinal(cfg, estado, detalhe=None):
+    _ultimo_sinal.update(estado=estado, em=time.time())
     try:
         r = rpc(cfg, "ic_maquina_sinal", {
             "p_chave": cfg["chave"], "p_sistema": SISTEMA, "p_estado": estado,
@@ -287,6 +304,7 @@ def esperar_com_pedidos(pagina, cfg, agenda, trava, segundos):
     fim = time.time() + segundos
     while time.time() < fim:
         time.sleep(min(sc_agenda.INTERVALO_PEDIDOS, max(0.5, fim - time.time())))
+        pulso_vida(cfg, "aguardando")
         try:
             if sc_agenda.pedidos(pagina, rpc, cfg, agenda, log):
                 trava.tocar()
@@ -316,7 +334,9 @@ def main():
                 with sync_playwright() as p:
                     ctx, pagina = abrir(p, oculto)
                     # pedidos da Jully também no meio da busca de CPF do totem
-                    tarefas["entre"] = lambda: sc_agenda.pedidos_no_meio(pagina, rpc, cfg, agenda, log)
+                    tarefas["entre"] = lambda: (pulso_vida(cfg, "exportando agenda"),
+                                                sc_agenda.pedidos_no_meio(pagina, rpc, cfg, agenda, log))
+                    agenda["pulso"] = lambda: pulso_vida(cfg, "lendo horários livres")
                     try:
                         while True:
                             trava.tocar()
