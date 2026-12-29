@@ -528,7 +528,7 @@ V.financeiro=()=>{
 /* ---------- ESTOQUE ---------- */
 V.estoque=()=>{
  $('#view').innerHTML=head('Gestão','Estoque e compras',`<a class="btn" onclick="simula('Simulação de compra')">Simular compra</a><a class="btn folha" onclick="simula('Entrada registrada')">+ Entrada</a>`)+
- `<div class="note warn small">Telas não vistas no mapeamento (sem permissão). Protótipo baseado no nome dos menus.</div>
+ `<div class="note small">O estoque abre no sistema atual (mapeamento de 17/12). Colunas ainda a conferir tela a tela.</div>
  <div class="card">${tabela(['Produto','Categoria','Lote','Validade','Estoque','Mínimo','Reservado','Status'],[['Ácido alfa-lipoico 300 mg','Injetável','L2311','03/2027','42','20','6','OK'],['Seringa 5 ml','Material','S99','12/2028','380','200','0','OK'],['Implante hormonal','Injetável','H120','01/2027','8','10','3','<span class="pill s-faltou">Abaixo do mínimo</span>'],['Luva P','Material','G5','06/2027','15','30','0','<span class="pill s-faltou">Abaixo do mínimo</span>']])}</div>
  <div class="grid g3" style="margin-top:14px"><div class="card"><h3>Movimentos</h3><p class="small muted">Entradas, saídas por atendimento, acerto, contagem.</p></div><div class="card"><h3>Compras</h3><p class="small muted">Pedidos a fornecedores e sugestão pelo mínimo/máximo.</p></div><div class="card"><h3>Relatórios</h3><p class="small muted">Estoque atual, mínimo, lotes e validades.</p></div></div>`};
 
@@ -563,7 +563,7 @@ V.config=()=>{
  <div class="card" style="margin-top:14px"><h2>LGPD</h2><div class="grid g3 small"><div>✔ Consentimento registrado por paciente (inclui gravação de consulta e teleconsulta)</div><div>✔ Servidor no Brasil, dados criptografados</div><div>✔ Exportar ou anonimizar dados a pedido do paciente</div><div>✔ Guarda do prontuário por 20 anos</div><div>✔ Mínimo de dados enviado à IA</div><div>✔ Contrato com cada fornecedor (operadores)</div></div></div>`};
 
 /* =========================================================
-   PARIDADE COM O SISTEMA ATUAL (mapeamento de 08/12)
+   PARIDADE COM O SISTEMA ATUAL (mapeamento de 08/12, atualizado com o de 17/12)
    Menu na mesma organização do sistema que a equipe já usa,
    para não precisar de novo treinamento. Dados fictícios.
    ========================================================= */
@@ -775,7 +775,7 @@ const T={
 let tAba={};
 function telaGen(k){const s=T[k];if(!s)return V.inicio();const aba=tAba[k]||0;
  let h=head(s.s,s.t,(s.b||[]).map(([l,m],i)=>`<a class="btn ${i===(s.b.length-1)?'folha':''}" onclick="${m==='_novoAg'?'novoAg()':m==='_bloq'?'novoBloqueio()':m==='_excel'?"simula('Exportação em Excel')":`modal('${m}')`}">${l}</a>`).join(''));
- h+=`<div class="small muted" style="margin:-6px 0 10px">Equivalente no sistema atual: <code>${s.sc}</code>${s.e?' · <b>tela estimada</b> (sem permissão no mapeamento, montada pelo nome e pelos relatórios)':''}</div>`;
+ h+=`<div class="small muted" style="margin:-6px 0 10px">Equivalente no sistema atual: <code>${s.sc}</code>${s.sp?' · <b>sem permissão</b> também no mapeamento de 17/12 (tela montada pelo nome)':s.e?' · <b>tela estimada</b> (não detalhada nos mapeamentos, montada pelo nome)':s.v17?' · conferida em 17/12':''}</div>`;
  if(s.nota)h+=`<div class="note small">${s.nota}</div>`;
  if(s.tab)h+=`<div class="tabs">${s.tab.map((t,i)=>`<span class="tab ${i===aba?'on':''}" onclick="tAba['${k}']=${i};telaGen('${k}')">${t}</span>`).join('')}</div>`;
  if(s.k)h+=`<div class="grid g4" style="margin-bottom:14px">${s.k.map(([l,v])=>`<div class="card kpi"><div class="lbl">${l}</div><div class="val" style="font-size:22px">${v}</div></div>`).join('')}</div>`;
@@ -839,7 +839,7 @@ V['orcamento-novo']=()=>{
  /* Agendar paciente igual ao atual: selecionar paciente ou cadastro rápido, com "completar cadastro" por e-mail ou WhatsApp */
  const novoOrig=novoAg;window.novoAg=novoAg=function(h,pid){novoOrig(h,pid);const tb=document.querySelector('#modal .tabs');if(!tb)return;
   tb.outerHTML=`<div class="tabs"><span class="tab on" onclick="this.classList.add('on');this.nextElementSibling.classList.remove('on');document.getElementById('cr').style.display='none'">Selecionar paciente</span><span class="tab" onclick="this.classList.add('on');this.previousElementSibling.classList.remove('on');document.getElementById('cr').style.display='block'">Cadastro rápido</span></div><div id="cr" style="display:none" class="card">${form([['Nome do paciente *'],['Paciente estrangeiro','c'],['Telefone *'],['Celular *'],['WhatsApp'],['CPF *'],['E-mail'],['Completar cadastro por e-mail','c'],['Completar cadastro por WhatsApp','c']])}<div class="row"><button class="btn sm" onclick="modal('enviarWpp')">Enviar link por WhatsApp</button><button class="btn sm" onclick="modal('vincular')">Vincular paciente</button></div></div>`;
-  const f=document.querySelector('#modal .mb .grid');if(f)f.insertAdjacentHTML('beforeend',`<div class="f"><label>Leito</label><select><option>Leito 1</option><option>Leito 2</option></select></div><div class="f"><label>Hora final</label><select>${HORAS.map(x=>`<option>${x}</option>`).join('')}</select></div>`)};
+  const f=[...document.querySelectorAll('#modal .mb .grid')].find(g=>g.textContent.includes('Procedimento'));if(f)f.insertAdjacentHTML('beforeend',`<div class="f"><label>Leito *</label><select><option>Leito 1</option><option>Leito 2</option></select></div><div class="f"><label>Hora final</label><select>${HORAS.map(x=>`<option>${x}</option>`).join('')}</select></div>`)};
  window.novoBloqueio=novoBloqueio=function(){modal('bloqRecorrente');document.querySelector('#modal h2').textContent='Adicionar bloqueio';const mb=document.querySelector('#modal .mb');mb.insertAdjacentHTML('afterbegin',`<div class="tabs"><span class="tab on">Simples</span><span class="tab" >Recorrente</span></div><div class="grid g2">${campo(['Início *','d'])}${campo(['Término *','d'])}</div>`)};
  V.solicitacoes=()=>telaGen('solicitacoes');
  T.solicitacoes={s:'Atendimento',t:'Solicitações',sc:'/atendimento/solicitacoes',b:[['+ Adicionar solicitação','solicitacao']],f:[['Tipo de data','Data de criação|Próximo agendamento'],['Status','Não iniciada|Em andamento|Agendado|Concluído|Cancelado'],['Profissional','prof'],['Paciente','pac'],['De','d'],['Até','d']],c:['#','Ação','Paciente','Profissional','Criada em','Status','Próx. agendamento','Opções'],linhas:i=>[1040+i,op('acoes')[i%7],fake('paciente',i),PROF[i%6].nome,fake('data',i),`<span class="pill">${['Não iniciada','Em andamento','Agendado','Concluído'][i%4]}</span>`,i%3?fake('data',i+5):'—',fake('opções',i)],n:10,nota:`A Jully lê as solicitações abertas e chama o paciente no WhatsApp para agendar ${IC_EXTRA}.`};
@@ -858,6 +858,37 @@ V['orcamento-novo']=()=>{
  window.novaAuto=novaAuto=()=>modal('automacao');
  const relOrig=V.relacionamento;V.relacionamento=()=>{relOrig();const b=document.querySelector('#view .head .row');if(b)b.innerHTML=`<a class="btn" onclick="modal('termosSms')">Termos de SMS</a><a class="btn" onclick="modal('temporizador')">Temporizador</a><a class="btn folha" onclick="modal('automacao')">+ Criar automação</a>`};
  /* Topo: ajuda e alertas como no sistema atual */
+
+ /* ---------- Mapeamento de 17/12 (usuário com todas as permissões) ----------
+    Atualiza as telas que antes eram estimadas e registra o que continua sem permissão. Dados fictícios. */
+ const V17=(k,o)=>{if(!T[k])return;delete T[k].e;Object.assign(T[k],o,{v17:1})};
+ V17('dashboard',{k:[['Agenda do dia','135'],['Estoque abaixo do mínimo','2'],['Atividades atrasadas','4'],['Conversão de orçamentos','41%']],nota:'Mesmos grupos de cartões do sistema atual: agenda, estoque, atividades, contas e conversão de orçamentos.'});
+ V17('agendamento-online',{b:[['Enviar / compartilhar link','enviarWpp']],c:['Paciente','Profissional','Procedimento','Data pedida','Status','Opções'],linhas:i=>[fake('paciente',i),PROF[i%6].nome,PROC[i%4],fake('data',i),`<span class="pill">${['Nova','Em análise','Agendada'][i%3]}</span>`,fake('opções',i)],n:5,
+  nota:`Ativo no sistema atual: portal do paciente com link da clínica. O paciente entra com código por SMS, WhatsApp ou e-mail, pede horário e vê prescrições, laudos, atestados e exames. As solicitações caem nesta tela. No nosso sistema o pedido de horário é feito pela Jully no WhatsApp ${IC_EXTRA}.`});
+ V17('modelos',{tab:['Anamneses','Atestados (20)','Dietas','Encaminhamentos (0)','Evolução','Exames (182)','Laudos (122)','Receitas (238)','Termos (19)'],
+  linhas:i=>[['Declaração de comparecimento - PACIENTE','Declaração de comparecimento - ACOMPANHANTE','Atestado de afastamento','Pedido de exames pré-operatórios','Encaminhamento (fica em Laudos)'][i%5],'Todos',fake('data',i),fake('opções',i)],
+  nota:'A declaração de horas é o modelo "Declaração de comparecimento - PACIENTE" (preenche paciente e data; horário e CID a completar). No sistema atual, criar atestado, receita, pedido de exame, encaminhamento, laudo ou evolução dá <b>sem permissão</b> para o nosso usuário. Documento já emitido: imprimir, exportar, e-mail ou link de WhatsApp.'});
+ V17('profissionais',{c:['Profissional','Tipo','Conselho','Grade','Ativo','Opções'],linhas:i=>[PROF[i].nome,i<6?'Médico':'Setor',i<6?`CRM-SP ${100000+i*731}`:'—',i<6?'Bloqueios recorrentes':'—','Sim','<button class="btn sm" onclick="modal(\'profissional\')">Editar</button>'],
+  nota:`34 cadastros, 27 ativos (inclui setores como Recepção, Comercial e Telefonia). No sistema atual o cadastro não tem grade, duração nem convênio: a grade é feita por bloqueios recorrentes (livre = 08h às 20h menos os bloqueios), em passos de 10 min, e o convênio fica no paciente. No nosso sistema a grade fica no cadastro do profissional ${IC_EXTRA}.`});
+ V17('colaboradores',{nota:'20 colaboradores ativos. Um usuário só para o robô seria um colaborador novo. A tela "Editar permissões" continua <b>sem permissão</b> (17/12), então os perfis de acesso não foram vistos.'});
+ V17('termos',{nota:'19 modelos de termo no sistema atual (em Modelos clínicos).'});
+ V17('nfe',{nota:'Abre no sistema atual (41 notas em 17/12).'});
+ ['caixas','caixa-atual','contas-pagar','contas-receber','contas-bancarias','fluxo','comissionamento','perfil-clinica'].forEach(k=>{if(T[k])T[k].sp=1});
+ T['perfil-clinica'].nota='No sistema atual este endereço dá "página não encontrada" (17/12). A mensagem de confirmação fica na Agenda > Mensagem de confirmação.';
+ T['perfil-clinica'].form=T['perfil-clinica'].form.map(f=>f[0]==='Mensagem de confirmação'?['Mensagem de confirmação','a','Olá, {PACIENTE}! Para confirmar o seu agendamento dia {DATA} no Instituto Castro de Medicina, clique no link a seguir:']:f);
+ T.bloqueios.nota='No sistema atual a grade dos médicos é feita por bloqueios recorrentes (71 bloqueios, 19 médicos). O horário livre é 08h às 20h menos os bloqueios. 21 a 23/12: recesso.';
+ T['rel-agendamentos'].nota='Sem CPF (tem telefone). Faltas: filtrar pelo status "Faltou". Exporta Excel. A aba "Procedimentos realizados" continua sem permissão (17/12).';
+ T['rel-pacientes'].nota='Com CPF; exporta Excel. Duplicados: 2.437 grupos por nome no sistema atual (também dá para agrupar por CPF).';
+ T.mensagens.nota='6.699 mensagens no histórico do sistema atual. O custo por mensagem não aparece em nenhuma tela.';
+ /* Mensagem de confirmação igual à atual */
+ MOD.msgConfirmacao[1]=[['Mensagem de confirmação:','a','Olá, {PACIENTE}! Para confirmar o seu agendamento dia {DATA} no Instituto Castro de Medicina, clique no link a seguir:'],['<span class="small muted">Variáveis: {PACIENTE} {DATA}. O link de confirmação é acrescentado no fim. No sistema atual o envio é manual (abre o WhatsApp).</span>','x']];
+ /* Horários disponíveis: leito e data obrigatórios */
+ MOD.horarios[1]=[['Profissional *','s','prof'],['Data *','d'],['Sala *','s','salas'],['Leito *','s','Leito 1|Leito 2'],['<span class="small muted">Leito é obrigatório. Livre = 08h às 20h menos bloqueios, em passos de 10 min.</span>','x']];
+ /* Automações: no sistema atual só e-mail e SMS */
+ MOD.automacao[1]=MOD.automacao[1].map(f=>f[0]==='Ação *'?['Ação *','s','E-mail|SMS|WhatsApp (Jully, EXTRA IC)']:f);
+ /* Agendar: opções vistas em 17/12 */
+ const novo17=novoAg;window.novoAg=novoAg=function(h,pid){novo17(h,pid);const f=[...document.querySelectorAll('#modal .mb .grid')].find(g=>g.textContent.includes('Procedimento'));if(f)f.insertAdjacentHTML('beforeend',`<div class="f"><label>Carteirinha</label><input placeholder="vem do cadastro do paciente"></div>`);
+  const r=[...document.querySelectorAll('#modal .mb .row')].find(x=>x.textContent.includes('Teleconsulta'));if(r)r.insertAdjacentHTML('beforeend',`<label style="margin:0"><input type="checkbox" style="width:auto"> Encaixar horário</label><label style="margin:0"><input type="checkbox" style="width:auto"> Agendar como confirmado</label><label style="margin:0"><input type="checkbox" style="width:auto"> Gerar orçamento</label>`)};
  const me=document.querySelector('.top .me');if(me)me.insertAdjacentHTML('afterbegin',`<a class="btn sm" href="/gestao/itens-controle" title="Itens de controle vencendo">⚠ 2</a><a class="btn sm" href="/gestao/orcamentos-pendentes" title="Pagamentos pendentes">$ 26</a><a class="btn sm" onclick="modal('historico')">Histórico</a><a class="btn sm" onclick="modal('ajuda')">Ajuda</a>`);
 })();
 
