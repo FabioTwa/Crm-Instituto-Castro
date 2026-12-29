@@ -40,7 +40,7 @@ import totem_exportar  # noqa: E402
 import sc_agenda  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.3.3"
+VERSAO = "1.3.4"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -135,6 +135,13 @@ class NavegadorFechado(Exception):
 
 
 def navegador_fechado(pagina):
+    # is_closed() só se atualiza quando o robô fala com o navegador; na espera ele
+    # não fala. Por isso um evaluate mínimo antes. Erro no evaluate (ex.: página
+    # navegando) NÃO conta como fechado: só vale o is_closed() depois dele.
+    try:
+        pagina.evaluate("1")
+    except Exception:
+        pass
     try:
         return pagina.is_closed()
     except Exception:
