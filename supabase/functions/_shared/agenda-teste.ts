@@ -21,11 +21,12 @@
 // Regras puras (sem rede e sem banco), para poder testar. O fluxo (banco,
 // IA e envio) fica em agenda-teste-fluxo.ts.
 import { numerosTeste } from "./ia-teste.ts";
-import { canonicoTelefone, soDigitos } from "./telefone.ts";
+import { canonicoTelefone, soDigitos, telefonePlausivel } from "./telefone.ts";
 import { dataLocal, partesNoFuso } from "./horario.ts";
 
 export const ETAPA_AGENDA_TESTE = "agenda_teste";
-export const CHAVES_AGENDA_TESTE = ["agenda_teste_numeros", "modelo", "persona_nome", "persona_ficha", "checkin_numeros_teste", "porto_ws_ligado", "agenda_sc_real_numeros", "agenda_sc_nota", "agenda_sc_retomar", "agenda_sc_retomar_auto"];
+export const CHAVES_AGENDA_TESTE = ["agenda_teste_numeros", "modelo", "persona_nome", "persona_ficha", "checkin_numeros_teste", "porto_ws_ligado", "agenda_sc_real_numeros", "agenda_sc_nota", "agenda_sc_retomar", "agenda_sc_retomar_auto", "agenda_real_no_crm",
+  "funil_automatico", "aviso_agendamento_whatsapp", "callcenter_whatsapp"];
 // Mensagens seguidas: espera este tempo e responde tudo junto.
 export const MS_AGRUPAR_AGENDA = 8000;
 // Conversa enviada a IA.
@@ -50,9 +51,32 @@ export const LEMBRETE_HORA_INICIO = 7;
 export const LEMBRETE_HORA_FIM = 21;
 
 // Agenda REAL no Support Clinic (SQL 81): numeros em crm_ia_config.agenda_sc_real_numeros.
+// "*" = todos os pacientes (29/12/2026; so vale junto com agenda_real_no_crm,
+// ver agendaNoCrm: sem o fluxo do CRM, "*" nao liga nada).
+export function agendaRealParaTodos(cfg: Record<string, string>): boolean {
+  return String(cfg.agenda_sc_real_numeros || "").trim() === "*";
+}
+
 export function agendaRealPara(cfg: Record<string, string>, telefone: string): boolean {
   const tel = canonicoTelefone(telefone);
+  if (agendaRealParaTodos(cfg)) return cfg.agenda_real_no_crm === "true" && telefonePlausivel(tel);
   return numerosTeste(cfg.agenda_sc_real_numeros).some((n) => canonicoTelefone(n) === tel);
+}
+
+// Agenda real DENTRO do atendimento normal (SQL 84, decisao do Fabio 29/12/2026):
+// o paciente vira card no CRM, a conversa aparece no CRM, as regras da Jully de
+// sempre valem (equipe respondeu = Jully calada, urgencia, reclamacao no grupo) e
+// quem responde e a Jully da agenda real. Desliga com agenda_real_no_crm = 'false'
+// (volta o fluxo separado, so para os numeros de teste).
+export function agendaNoCrm(cfg: Record<string, string>, telefone: string): boolean {
+  return cfg.agenda_real_no_crm === "true" && agendaRealPara(cfg, telefone);
+}
+
+// Telefones que as rotinas da agenda (lembretes, novas tentativas, repescagem do
+// convenio) atendem. null = todos (agenda real ligada para todos no CRM).
+export function telefonesDaAgenda(cfg: Record<string, string>): string[] | null {
+  if (agendaRealParaTodos(cfg) && cfg.agenda_real_no_crm === "true") return null;
+  return [...new Set([...numerosTeste(cfg.agenda_teste_numeros), ...numerosTeste(cfg.agenda_sc_real_numeros)])];
 }
 
 export function agendaTesteLigadaPara(cfg: Record<string, string>, telefone: string): boolean {
