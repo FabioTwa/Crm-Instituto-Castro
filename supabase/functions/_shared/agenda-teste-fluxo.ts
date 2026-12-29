@@ -22,7 +22,7 @@ import { canalDaCasa } from "./aviso-interno.ts";
 import { enviarTextoCanal } from "./whatsapp-envio.ts";
 import { enviarTextoZapi, lerMensagemZapi, msLeitura, segundosDigitando } from "./zapi.ts";
 import { partesNoFuso } from "./horario.ts";
-import { conferirPortoWS } from "./porto-ws.ts";
+import { conferirConvenioWS, operadoraWSLigada, type OperadoraWS } from "./porto-ws.ts";
 import { cardDoTelefone, type Envio, type GanchosCrm, ganchosDeAvisos } from "./agenda-crm.ts";
 
 type Supa = SupabaseClient<any, "public", any>;
@@ -238,6 +238,8 @@ type Estado = {
   convenios: { operadora: string; status: string; carteirinha_final: string }[];
   // SQL 80: crm_ia_config.porto_ws_ligado = true -> Porto conferida de verdade.
   portoReal: boolean;
+  // SQL 85: crm_ia_config.amil_ws_ligado = true -> Amil conferida de verdade.
+  amilReal?: boolean;
   // SQL 81: agenda real no Support Clinic (a maquina grava cada reserva).
   agendaReal: boolean;
   notaSc: string;
@@ -279,13 +281,15 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
   if (nome === "conferir_convenio") {
     const operadora = String(input?.operadora || "");
     const carteirinha = String(input?.carteirinha || "");
-    const real = e.portoReal && chaveOperadora(operadora) === "porto";
-    const r = real
-      ? await conferirPortoWS(e.sb, carteirinha, `agenda_teste:${e.tel}`)
+    const opChave = chaveOperadora(operadora);
+    const opWS: OperadoraWS | null = opChave === "porto" && e.portoReal ? "porto" : opChave === "amil" && e.amilReal ? "amil" : null;
+    const real = opWS !== null;
+    const r = opWS
+      ? await conferirConvenioWS(e.sb, opWS, carteirinha, `agenda_teste:${e.tel}`)
       : conferirConvenioTeste(operadora, carteirinha, input?.plano ? String(input.plano) : null);
     const final = soDigitos(carteirinha).slice(-4);
     e.convenios.push({ operadora: r.operadora, status: r.status, carteirinha_final: final });
-    await gravarMensagem(e.sb, e.tel, "ferramenta", `convênio ${r.operadora}: ${r.status}${real ? " (Porto, webservice)" : ""}`, {
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `convênio ${r.operadora}: ${r.status}${opWS ? ` (${opWS === "amil" ? "Amil" : "Porto"}, webservice)` : ""}`, {
       ferramenta: nome, operadora: r.operadora, plano: input?.plano ?? null, carteirinha_final: final, resultado: r.status,
       real,
       // Só quando a Porto não respondeu: a nova conferência automática precisa do número.
@@ -726,6 +730,7 @@ async function responderAgora(
 
   // 5) IA com ferramentas.
   const estado: Estado = { sb, tel, agora, profs, historico, nome, convenios, portoReal: cfg.porto_ws_ligado === "true" && !simular,
+    amilReal: cfg.amil_ws_ligado === "true" && !simular,
     agendaReal: real, notaSc: (cfg.agenda_sc_nota || "TESTE CRM - NÃO ATENDER. Agendado pela Jully (WhatsApp).").slice(0, 300),
     retomadaAuto, ...(ganchos ? { ganchos } : {}) };
   const inicio = Date.now();
@@ -1061,10 +1066,11 @@ async function conveniosPendentes(sb: Supa, cfg: Record<string, string>, lista: 
   let feitas = 0;
   for (const [tel, l] of ultima) {
     if (l.dados?.resultado !== "portal_indisponivel" || String(l.criado_em) > ate) continue;
-    const real = cfg.porto_ws_ligado === "true" && l.dados?.real === true && chaveOperadora(String(l.dados?.operadora || "")) === "porto";
+    const opWS = l.dados?.real === true ? operadoraWSLigada(cfg, chaveOperadora(String(l.dados?.operadora || ""))) : null;
+    const real = opWS !== null;
     if (l.dados?.real === true && !real) continue; // desligado no meio: não simula em cima de uma consulta real
-    const r = real
-      ? await conferirPortoWS(sb, String(l.dados?.carteirinha_repescagem || ""), `agenda_teste:${tel}:repescagem`)
+    const r = opWS
+      ? await conferirConvenioWS(sb, opWS, String(l.dados?.carteirinha_repescagem || ""), `agenda_teste:${tel}:repescagem`)
       : conferirDeNovoTeste(String(l.dados?.operadora || ""));
     // Grava antes de responder: a proxima rodada ja ve a conferencia nova e nao repete.
     const id = await gravarMensagem(sb, tel, "ferramenta", `convênio ${r.operadora}: ${r.status} (nova conferência)`, {

@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert";
-import { conferirPortoWS, lerRespostaPorto, resultadoPorto } from "./porto-ws.ts";
+import { conferirConvenioWS, conferirPortoWS, lerRespostaPorto, lerRespostaWS, operadoraWSLigada, resultadoPorto, resultadoWS } from "./porto-ws.ts";
 
 const NS = 'xmlns="http://www.ans.gov.br/padroes/tiss/schemas"';
 const SIM = `<soap:Envelope><soap:Body><respostaElegibilidadeWS ${NS}><respostaElegibilidade><reciboElegibilidade><registroANS>000582</registroANS><numeroCarteira>50290574000017</numeroCarteira><nomeBeneficiario>FULANO</nomeBeneficiario><respostaSolicitacao>S</respostaSolicitacao></reciboElegibilidade></respostaElegibilidade></respostaElegibilidadeWS></soap:Body></soap:Envelope>`;
@@ -61,4 +61,44 @@ Deno.test("porto: falha de rede tenta 2 vezes", async () => {
   assertEquals(r.status, "portal_indisponivel");
   assertEquals(chamou, 2);
   assert(String(reg[0].erro).startsWith("rede"));
+});
+
+// Resposta real da homologação da Amil (29/12, carteirinha de zeros), sem dados de paciente.
+const AMIL_1001 = `<soapenv:Envelope xmlns:soapenv='http://schemas.xmlsoap.org/soap/envelope/' xmlns:ans='http://www.ans.gov.br/padroes/tiss/schemas'><soapenv:Body><ans:respostaElegibilidadeWS><ans:cabecalho><ans:falhaNegocio>1001</ans:falhaNegocio><ans:Padrao>4.03.00</ans:Padrao></ans:cabecalho><ans:respostaElegibilidade><ans:reciboElegibilidade><ans:registroANS>326305</ans:registroANS><ans:numeroCarteira>00000000000000000</ans:numeroCarteira><ans:nomeBeneficiario></ans:nomeBeneficiario><ans:respostaSolicitacao>N</ans:respostaSolicitacao><ans:motivosNegativa><ans:codigoGlosa>1001</ans:codigoGlosa><ans:descricaoGlosa>NÚMERO DA CARTEIRA INVÁLIDO</ans:descricaoGlosa></ans:motivosNegativa></ans:reciboElegibilidade></ans:respostaElegibilidade></ans:respostaElegibilidadeWS></soapenv:Body></soapenv:Envelope>`;
+const AMIL_SIM = AMIL_1001.replace("<ans:falhaNegocio>1001</ans:falhaNegocio>", "").replace(/<ans:respostaSolicitacao>N<\/ans:respostaSolicitacao><ans:motivosNegativa>.*<\/ans:motivosNegativa>/, "<ans:respostaSolicitacao>S</ans:respostaSolicitacao>");
+
+Deno.test("amil: lê a resposta TISS 4.03 e pede para conferir a carteirinha em 1001", () => {
+  const n = lerRespostaWS(200, AMIL_1001);
+  assertEquals(n.tipo, "nao");
+  const r = resultadoWS("amil", n);
+  assertEquals(r.status, "dados_incompletos");
+  assertEquals(r.operadora, "amil");
+  assert(/Amil/.test(r.orientacao) && !/Porto/.test(r.orientacao));
+  assertEquals(resultadoWS("amil", lerRespostaWS(200, AMIL_SIM)).status, "ativo");
+  // Firewall da Amil (403 HTML) = falha técnica, nunca "inativo".
+  assertEquals(resultadoWS("amil", lerRespostaWS(403, "<title>Acesso Negado</title>")).status, "portal_indisponivel");
+});
+
+Deno.test("amil: usa a função e o endereço da Amil, manda User-Agent e registra a operadora", async () => {
+  const reg: any[] = [];
+  let rpc = "", url = "", ua = "";
+  const sb = {
+    rpc: async (n: string) => { rpc = n; return { data: "<env/>", error: null }; },
+    from: () => ({ insert: async (l: any) => { reg.push(l); return { error: null }; } }),
+  } as any;
+  const f = (async (u: string, init: any) => { url = u; ua = init.headers["User-Agent"]; return new Response(AMIL_SIM, { status: 200 }); }) as any;
+  const r = await conferirConvenioWS(sb, "amil", "0 8123 4567 8901 2345", "t", f);
+  assertEquals(r.status, "ativo");
+  assertEquals(rpc, "ic_amil_ws_pedido");
+  assert(url.includes("grupoamil.com.br") && url.includes("v4.03.00"));
+  assert(ua.length > 0 && !/Mozilla/.test(ua));
+  assertEquals(reg[0].operadora, "amil");
+  assertEquals(reg[0].carteirinha_final, "2345");
+});
+
+Deno.test("operadoraWSLigada: só liga a operadora com a chave em 'true'", () => {
+  assertEquals(operadoraWSLigada({ porto_ws_ligado: "true" }, "porto"), "porto");
+  assertEquals(operadoraWSLigada({ porto_ws_ligado: "true" }, "amil"), null);
+  assertEquals(operadoraWSLigada({ amil_ws_ligado: "true" }, "amil"), "amil");
+  assertEquals(operadoraWSLigada({ amil_ws_ligado: "false" }, "amil"), null);
 });
