@@ -1,6 +1,8 @@
-demo/
+# demo/ e supabase/sql/ sobem para o build só para o site IC_SITE=completo (demonstração com dados
+# fictícios, ferramentas/montar-site.mjs). Nenhum outro site copia esses arquivos para o que é publicado.
 config.example.js
 teste/
 docs/
 .claude/
-supabase/
+supabase/*
+!supabase/sql/
