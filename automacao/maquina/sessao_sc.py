@@ -40,7 +40,7 @@ import totem_exportar  # noqa: E402
 import sc_agenda  # noqa: E402
 from zoneinfo import ZoneInfo
 
-VERSAO = "1.3.2"
+VERSAO = "1.3.3"
 SISTEMA = "support_clinic"
 BASE = "https://app.supportclinic.com.br"
 URL_LOGIN = BASE + "/login"
@@ -56,6 +56,7 @@ INTERVALO = (480, 720)          # conferência a cada 8-12 min (só abre a tela;
 MIN_ENTRE_LOGINS = 1800         # sessão que cai de novo em menos de 30 min = algo errado: para e avisa
 ESPERA_SENHA_RECUSADA = 3600    # 60 min antes de tentar de novo
 ESPERA_ERRO_REDE = (60, 120)
+ESPERA_NAVEGADOR_FECHADO = (5, 10)  # navegador fechado (por alguém ou travou): reabre logo
 
 
 def log(msg):
@@ -127,6 +128,17 @@ def buscar_credenciais(cfg, motivo):
     if not r.get("ok"):
         raise Parada(f"não consegui buscar a senha no cofre ({r.get('erro')})")
     return r["usuario"], r["senha"]
+
+
+class NavegadorFechado(Exception):
+    """A janela/o navegador do robô foi fechado: reabrir na hora."""
+
+
+def navegador_fechado(pagina):
+    try:
+        return pagina.is_closed()
+    except Exception:
+        return True
 
 
 class Parada(Exception):
@@ -304,6 +316,10 @@ def esperar_com_pedidos(pagina, cfg, agenda, trava, segundos):
     fim = time.time() + segundos
     while time.time() < fim:
         time.sleep(min(sc_agenda.INTERVALO_PEDIDOS, max(0.5, fim - time.time())))
+        # Antes só se notava o navegador fechado na conferência seguinte (8-12 min),
+        # e nesse meio tempo o sinal seguia "logado" e um pedido da Jully dava erro.
+        if navegador_fechado(pagina):
+            raise NavegadorFechado()
         pulso_vida(cfg, "aguardando")
         try:
             if sc_agenda.pedidos(pagina, rpc, cfg, agenda, log):
@@ -311,6 +327,8 @@ def esperar_com_pedidos(pagina, cfg, agenda, trava, segundos):
         except urllib.error.URLError:
             pass  # sem internet: tenta de novo em 10 s
         except Exception as e:
+            if navegador_fechado(pagina):
+                raise NavegadorFechado() from e
             log(f"agenda real: falha ao conferir pedidos ({type(e).__name__}: {str(e)[:200]})")
             time.sleep(30)
 
@@ -360,6 +378,12 @@ def main():
             except KeyboardInterrupt:
                 log("encerrado pelo usuário")
                 return 0
+            except NavegadorFechado:
+                log("navegador do robô foi fechado; reabrindo em seguida")
+                sinal(cfg, "erro", "navegador fechado; reabrindo")
+                if uma_vez:
+                    return 3
+                time.sleep(random.uniform(*ESPERA_NAVEGADOR_FECHADO))
             except Exception as e:  # navegador fechou/travou: reabre
                 log(f"navegador caiu ({type(e).__name__}); reabrindo")
                 sinal(cfg, "erro", f"navegador reaberto ({type(e).__name__})")
