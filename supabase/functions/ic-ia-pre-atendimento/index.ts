@@ -195,6 +195,10 @@ import {
   type ExemploConversa,
 } from "../_shared/ia-prompt.ts";
 
+import { agendaNoCrm } from "../_shared/agenda-teste.ts";
+import { atenderAgendaNoCrm, type MensagemCrm } from "../_shared/agenda-teste-fluxo.ts";
+import { ganchosDeAvisos, type GanchosCrm } from "../_shared/agenda-crm.ts";
+
 // Exemplos de conversa no prompt (todos os de um funil cabem; ver SQL 35).
 const MAX_EXEMPLOS = 25;
 
@@ -1130,6 +1134,12 @@ async function rodarNaVez(
     return { ok: true, decisao: "passado_call_center_lembrete" };
   }
 
+  // 6c) AGENDA REAL NO CRM (SQL 84, decisao do Fabio 29/12/2026): a Jully marca
+  // direto no Support Clinic. As regras acima (equipe respondeu, urgencia,
+  // reclamacao no grupo, limites, paciente ja com o time) continuam valendo; daqui
+  // em diante quem responde e a Jully da agenda, pelo envio de sempre.
+  if (agendaNoCrm(cfg, p.para)) return await atenderAgendaReal(sb, p, cfg, body);
+
   // 7) exemplos
   let exemplos: ExemploConversa[] = [];
   try {
@@ -1470,6 +1480,62 @@ type ResultadoAgendamento = {
 const FALHA_AGENDAMENTO: ResultadoAgendamento = { ok: false, agendamento_id: null, inicio: null, atualizado: false, remarcado_de: null, erro: null, sugestoes: [] };
 
 // O lead mandou mensagem depois da que disparou esta invocacao?
+// Agenda real no CRM (6c): passa as mensagens do paciente ainda sem resposta para
+// a Jully da agenda, com os ganchos do atendimento normal (envio pela fila de um
+// paciente por vez, avisos ao time, card no funil). Nunca lanca erro.
+async function atenderAgendaReal(sb: SupabaseClient, p: Pipeline, cfg: Record<string, string>, body: Body): Promise<Record<string, unknown>> {
+  const { data, error } = await sb
+    .from("crm_conversas")
+    .select("direcao, mensagem, tipo, zapi_message_id, payload_raw")
+    .eq("cliente_crm_id", body.cliente_crm_id)
+    .order("criada_em", { ascending: false })
+    .limit(15);
+  if (error) {
+    await p.log("agenda_real", "erro_contexto", { motivo: error.message });
+    return { ok: false, erro: "contexto" };
+  }
+  const novas: any[] = [];
+  for (const m of (data as any[]) || []) {
+    if (m.direcao !== "recebida") break;
+    novas.push(m);
+  }
+  const mensagens: MensagemCrm[] = novas.reverse()
+    .filter((m) => m.zapi_message_id && !["reacao", "outro"].includes(String(m.tipo || "")) && String(m.mensagem || "").trim())
+    .map((m) => ({
+      messageId: String(m.zapi_message_id),
+      texto: String(m.mensagem),
+      citadaId: m.payload_raw?.message?.context?.id ? String(m.payload_raw.message.context.id) : null,
+    }));
+  if (!mensagens.length) {
+    await p.log("agenda_real", "sem_mensagem_do_lead");
+    return { ok: true, decisao: "agenda_real_sem_mensagem" };
+  }
+  const funilAuto = String(cfg.funil_automatico ?? "true").toLowerCase() !== "false";
+  const card = { id: body.cliente_crm_id, nome: p.card?.nome ? String(p.card.nome) : null };
+  const ganchos: GanchosCrm = {
+    ...ganchosDeAvisos(sb as any, cfg, p.para, card, { funilAutomatico: funilAuto, envioLigado: p.envioLigado && !!p.canal }),
+    enviar: async (baloes) => {
+      const r = await p.enviarEmPartes(baloes.join("\n\n"), "envio", "enviada", { agenda_real: true }, { agenda_real: true });
+      return { enviados: r.enviado ? baloes.length : 0, ids: {} };
+    },
+    chegouNova: async () => !!body.conversa_id && await chegouMensagemNova(sb, body.cliente_crm_id, String(body.conversa_id)),
+  };
+  let r: Record<string, unknown>;
+  try {
+    r = await atenderAgendaNoCrm(sb as any, p.para, mensagens, ganchos);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await p.log("agenda_real", "erro", { motivo: msg.slice(0, 300) });
+    await p.handoff("erro_ia", "agenda real falhou: " + msg.slice(0, 200));
+    await p.enviar(sortear(TEXTOS_ERRO_TEMPORARIO), "envio", "enviada_fixa", { origem: "agenda_real_erro" });
+    return { ok: false, erro: "agenda_real" };
+  }
+  const resultado = String(r.agenda_teste || "sem_resultado");
+  await p.log("agenda_real", resultado, { detalhe: { enviados: r.enviados ?? null, erro: r.erro ?? null } });
+  if (funilAuto && Number(r.enviados) > 0) await avancarEtapa(sb, p, body.cliente_crm_id, "conversa", "a IA respondeu o lead");
+  return { ok: true, decisao: "agenda_real_" + resultado };
+}
+
 async function chegouMensagemNova(sb: SupabaseClient, clienteId: string, gatilhoId: string): Promise<boolean> {
   const { data, error } = await sb
     .from("crm_conversas")

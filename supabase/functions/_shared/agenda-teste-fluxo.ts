@@ -8,7 +8,7 @@
 // grupo ou avisos do time.
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import {
-  agendaRealPara, agendaTesteLigadaPara, buscarOpcoes, CHAVES_AGENDA_TESTE, type ChaveLembrete, type Consulta, conferirConvenioTeste,
+  agendaNoCrm, agendaRealPara, agendaTesteLigadaPara, buscarOpcoes, telefonesDaAgenda, CHAVES_AGENDA_TESTE, type ChaveLembrete, type Consulta, conferirConvenioTeste,
   afirmaReservaSemReservar, bloqueioDaBusca, conferirDeNovoTeste, contextoPaciente, cpfValido, notaCpfs, DIAS_CONTEXTO_AGENDA, diaLocal, FERRAMENTAS_AGENDA, historicoInicial, lembreteDevido,
   lerComandoTeste, MAX_MENSAGENS_CONTEXTO, montarPromptAgenda, motivoBloqueioAgenda, MS_AGRUPAR_AGENDA, notaInternaFalta,
   ordenarPorInicio, type Profissional, removerSecoes, resumoOpcoes, SECOES_SUBSTITUIDAS, STATUS_ATIVOS, TEXTO_AJUDA_TESTE,
@@ -23,6 +23,7 @@ import { enviarTextoCanal } from "./whatsapp-envio.ts";
 import { enviarTextoZapi, lerMensagemZapi, msLeitura, segundosDigitando } from "./zapi.ts";
 import { partesNoFuso } from "./horario.ts";
 import { conferirPortoWS } from "./porto-ws.ts";
+import { cardDoTelefone, type Envio, type GanchosCrm, ganchosDeAvisos } from "./agenda-crm.ts";
 
 type Supa = SupabaseClient<any, "public", any>;
 
@@ -171,9 +172,6 @@ async function nomeDoCard(sb: Supa, tel: string): Promise<string | null> {
 // Envio como pessoa (le, digita, um balao por vez)
 // ---------------------------------------------------------------------------
 
-// Ids (Z-API) dos baloes enviados, para achar a mensagem que o paciente citar.
-type Envio = { enviados: number; ids: Record<string, string> };
-
 async function enviarBaloes(sb: Supa, tel: string, baloes: string[], messageIdLido: string | null, leitura: number, simular = false): Promise<number> {
   return (await enviarBaloesComIds(sb, tel, baloes, messageIdLido, leitura, simular)).enviados;
 }
@@ -216,6 +214,10 @@ async function textoCitado(sb: Supa, tel: string, citadaId: string | null): Prom
     const { data: doPaciente } = await sb.from("ic_agt_mensagens").select("texto").eq("telefone", tel).eq("message_id", id).limit(1);
     const p = (doPaciente as any[])?.[0]?.texto;
     if (p) return `Paciente: ${String(p)}`;
+    // Agenda no CRM: o balao da Jully saiu pelo envio do CRM e esta em crm_conversas.
+    const { data: noCrm } = await sb.from("crm_conversas").select("mensagem, direcao").eq("zapi_message_id", id).limit(1);
+    const c = (noCrm as any[])?.[0];
+    if (c?.mensagem) return `${c.direcao === "enviada" ? "Jully" : "Paciente"}: ${String(c.mensagem)}`;
   } catch (e) {
     console.error(LOG, "mensagem citada nao encontrada:", e instanceof Error ? e.message : e);
   }
@@ -239,7 +241,21 @@ type Estado = {
   // SQL 81: agenda real no Support Clinic (a maquina grava cada reserva).
   agendaReal: boolean;
   notaSc: string;
+  // Rodada da nova tentativa automatica (o paciente ja ouviu "estou finalizando").
+  retomadaAuto?: boolean;
+  // Falhou de novo e ha outra tentativa marcada: nao manda mensagem nesta rodada.
+  silenciar?: boolean;
+  // Agenda no CRM (SQL 84): o atendimento normal entrega o envio e os avisos.
+  ganchos?: GanchosCrm;
 };
+
+async function comGancho(nome: string, f: () => Promise<unknown>): Promise<void> {
+  try {
+    await f();
+  } catch (e) {
+    console.error(LOG, `gancho ${nome} falhou:`, e instanceof Error ? e.message : e);
+  }
+}
 
 function soConsultaDoPaciente(e: Estado, id: unknown): Consulta | null {
   return e.historico.find((c) => c.id === String(id || "")) || null;
@@ -320,12 +336,18 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
           if (ocupado && e.profs.find((p) => p.id === it.profissional_id)?.livres) {
             prof.livres = (prof.livres || []).filter((l) => l.inicio !== it.inicio);
           }
+          // Falha tecnica (robo fora, ocupado ou reiniciando): a Jully tenta de
+          // novo sozinha e o paciente recebe uma mensagem so, com o resultado.
+          const tentativa = ocupado ? 0 : await agendarNovaTentativa(e, it);
+          if (tentativa && e.retomadaAuto) e.silenciar = true;
           return {
             ok: false, erro: ocupado ? "horario_ocupado" : "sistema_da_clinica_nao_confirmou",
             ja_gravados: scIds.length,
             orientacao: ocupado
               ? "Esse horário acabou de ser ocupado na agenda da clínica. Busque de novo e ofereça outro."
-              : "Não deu para confirmar no sistema da clínica agora. Não diga que está marcado; diga que vai confirmar e já retorna, sem detalhes técnicos.",
+              : tentativa
+                ? "A reserva ainda está sendo finalizada no sistema da clínica e você vai tentar de novo sozinha em poucos minutos. Diga numa frase curta que está finalizando a reserva e confirma aqui em instantes. Não diga que falhou, não diga que está marcado e não ofereça outro horário."
+                : "Não deu para confirmar no sistema da clínica agora. Não diga que está marcado; diga que vai confirmar e já retorna, sem detalhes técnicos.",
           };
         }
         scIds.push({ pedido: g.pedido, sc: g.sc });
@@ -355,6 +377,7 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
     await gravarMensagem(e.sb, e.tel, "ferramenta", `reservado: ${novas.map((c) => `${diaLegivel(diaLocal(new Date(c.inicio)))} ${horaLegivel(c.inicio)} ${c.especialidade}`).join(" + ")}`, {
       ferramenta: nome, consultas: novas.map((c) => c.id), substitui: substitui?.id ?? null, nota_interna: nota,
     });
+    if (e.ganchos) await comGancho("aoReservar", () => e.ganchos!.aoReservar(novas, substitui));
     return {
       ok: true,
       consultas: novas.map((c) => ({ id: c.id, dia: diaLegivel(diaLocal(new Date(c.inicio))), hora: horaLegivel(c.inicio), profissional: c.profissional_nome, especialidade: c.especialidade })),
@@ -372,6 +395,7 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
     c.status = "desmarcada";
     c.motivo_desmarcou = motivo;
     await gravarMensagem(e.sb, e.tel, "ferramenta", `desmarcada: ${c.id}`, { ferramenta: nome, consulta: c.id, motivo });
+    if (e.ganchos) await comGancho("aoDesmarcar", () => e.ganchos!.aoDesmarcar(c, motivo));
     return { ok: true };
   }
 
@@ -396,9 +420,19 @@ async function executarFerramenta(e: Estado, nome: string, input: any): Promise<
   }
 
   if (nome === "passar_para_equipe") {
-    // No teste nada vai ao grupo nem ao time: fica registrado para conferencia.
-    await gravarMensagem(e.sb, e.tel, "ferramenta", `passaria para a equipe: ${String(input?.motivo || "outro")}`, {
-      ferramenta: nome, motivo: input?.motivo ?? null, resumo: String(input?.resumo || "").slice(0, 500),
+    const motivo = String(input?.motivo || "outro");
+    const resumo = String(input?.resumo || "").slice(0, 500);
+    // Fora do CRM (teste separado) nada vai ao grupo nem ao time: fica registrado.
+    let avisada = false;
+    if (e.ganchos) {
+      try {
+        avisada = await e.ganchos.passarParaEquipe(motivo, resumo);
+      } catch (err) {
+        console.error(LOG, "gancho passarParaEquipe falhou:", err instanceof Error ? err.message : err);
+      }
+    }
+    await gravarMensagem(e.sb, e.tel, "ferramenta", `${e.ganchos ? (avisada ? "passou para a equipe" : "passagem registrada no CRM (aviso não saiu)") : "passaria para a equipe"}: ${motivo}`, {
+      ferramenta: nome, motivo, resumo, no_crm: !!e.ganchos, avisada,
     });
     return { ok: true, observacao: "Equipe avisada. Diga à pessoa que a equipe vai dar sequência, sem prometer horário." };
   }
@@ -565,6 +599,9 @@ export async function tratarAgendaTeste(sb: Supa, telBruto: string, messageId: s
   }
   if (!cfg) return null;
   const tel = canonicoTelefone(telBruto);
+  // Agenda no CRM (SQL 84): o paciente segue o fluxo normal (card, conversa,
+  // avisos) e a ic-ia-pre-atendimento chama atenderAgendaNoCrm.
+  if (agendaNoCrm(cfg, tel)) return null;
   if (!agendaTesteLigadaPara(cfg, tel)) return null;
   // O teste de check-in (SQL 64), se ligado para o mesmo numero, tem prioridade.
   if (numerosTeste(cfg.checkin_numeros_teste).includes(tel)) return null;
@@ -620,11 +657,18 @@ const FERRAMENTAS_QUE_MUDAM = new Set(["reservar", "desmarcar", "confirmar_prese
 
 async function responderAgora(
   sb: Supa, cfg: Record<string, string>, tel: string, profs: Profissional[], messageId: string | null, texto: string,
-  simular: boolean, novidade: string | null,
+  simular: boolean, novidade: string | null, retomadaAuto = false, ganchos: GanchosCrm | null = null,
 ): Promise<Record<string, unknown>> {
   const agora = new Date();
   const nome = await nomeDoCard(sb, tel);
   const real = agendaRealPara(cfg, tel) && !simular;
+  // Agenda no CRM, rodada sozinha (lembrete nao passa aqui; nova tentativa,
+  // repescagem): os avisos ao time e o card valem igual.
+  const noCrm = !simular && agendaNoCrm(cfg, tel);
+  if (!ganchos && noCrm) {
+    const card = await cardDoTelefone(sb, tel);
+    if (card) ganchos = ganchosDeAvisos(sb, cfg, tel, card, { funilAutomatico: String(cfg.funil_automatico ?? "true").toLowerCase() !== "false" });
+  }
   const { count } = await sb.from("ic_agt_consultas").select("id", { count: "exact", head: true }).eq("telefone", tel);
   if (!count && !real) await semearHistorico(sb, tel, nome, profs, agora);
   const historico = await consultasDo(sb, tel);
@@ -682,7 +726,8 @@ async function responderAgora(
 
   // 5) IA com ferramentas.
   const estado: Estado = { sb, tel, agora, profs, historico, nome, convenios, portoReal: cfg.porto_ws_ligado === "true" && !simular,
-    agendaReal: real, notaSc: (cfg.agenda_sc_nota || "TESTE CRM - NÃO ATENDER. Agendado pela Jully (WhatsApp).").slice(0, 300) };
+    agendaReal: real, notaSc: (cfg.agenda_sc_nota || "TESTE CRM - NÃO ATENDER. Agendado pela Jully (WhatsApp).").slice(0, 300),
+    retomadaAuto, ...(ganchos ? { ganchos } : {}) };
   const inicio = Date.now();
   const ia = await responderComIA(estado, cfg, sistema, conversa);
   const latencia = Date.now() - inicio;
@@ -695,10 +740,26 @@ async function responderAgora(
     const { data: nova } = await sb.from("ic_agt_mensagens").select("id").eq("telefone", tel).eq("de", "paciente")
       .gt("id", ultimoPacienteId).limit(1);
     if (nova && (nova as any[]).length) return { agenda_teste: "agrupada_depois" };
+    // No CRM a mensagem nova ainda nao esta aqui (entra quando a rodada dela roda).
+    if (ganchos?.chegouNova && await ganchos.chegouNova().catch(() => false)) return { agenda_teste: "agrupada_depois" };
   }
 
-  // 7) Envio como pessoa.
-  const envio = await enviarBaloesComIds(sb, tel, baloes, messageId, ultimas.length, simular);
+  // 6b) Nova tentativa automatica que falhou de novo, com outra ja marcada:
+  // segura a mensagem (o paciente so recebe o resultado final).
+  if (estado.silenciar) {
+    await gravarMensagem(sb, tel, "sistema", "reserva ainda não gravada; nova tentativa automática marcada (mensagem segurada)", {
+      ferramentas: ia.ferramentas, segurada: baloes.join("\n\n").slice(0, 500),
+    });
+    return { agenda_teste: "segurada_nova_tentativa" };
+  }
+
+  // 7) Envio como pessoa. No CRM: pela fila do atendimento normal (grava a conversa).
+  // Fora do CRM, mas com a agenda no CRM ligada (lembrete, nova tentativa,
+  // repescagem do convenio): envia direto e copia a conversa para o card.
+  const envio = ganchos?.enviar
+    ? await ganchos.enviar(baloes)
+    : await enviarBaloesComIds(sb, tel, baloes, messageId, ultimas.length, simular);
+  if (!ganchos?.enviar && noCrm) await espelharNoCrm(sb, tel, envio, baloes);
   const enviados = envio.enviados;
   await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), {
     enviados, ids: envio.ids, erro: ia.erro, ferramentas: ia.ferramentas, modelo: cfg.modelo || "claude-sonnet-5-5",
@@ -709,14 +770,92 @@ async function responderAgora(
 }
 
 // ---------------------------------------------------------------------------
+// Agenda real DENTRO do atendimento normal (SQL 84, 29/12/2026)
+// ---------------------------------------------------------------------------
+
+export type MensagemCrm = { messageId: string; texto: string; citadaId: string | null };
+
+// Chamado pela ic-ia-pre-atendimento depois das regras de sempre (equipe
+// respondeu, urgencia, reclamacao, limites). "mensagens" = as do paciente ainda
+// sem resposta, ja gravadas em crm_conversas. Entram tambem na conversa da agenda
+// (ic_agt_mensagens), que guarda o que as ferramentas fizeram.
+export async function atenderAgendaNoCrm(
+  sb: Supa, tel: string, mensagens: MensagemCrm[], ganchos: GanchosCrm,
+): Promise<Record<string, unknown>> {
+  const cfg = await lerConfig(sb);
+  if (!cfg) return { agenda_teste: "sem_config" };
+  if (!agendaNoCrm(cfg, tel)) return { agenda_teste: "fora_da_agenda" };
+  const profs = await lerProfissionais(sb, true);
+  if (!profs.length) {
+    console.error(LOG, "agenda real vazia (SQL 81 aplicado?)");
+    return { agenda_teste: "agenda_vazia" };
+  }
+  const ultima = mensagens[mensagens.length - 1];
+  if (!ultima) return { agenda_teste: "sem_mensagem" };
+  // Comandos #teste: so nos numeros de teste (nunca para paciente).
+  const comando = lerComandoTeste(ultima.texto);
+  if (comando && agendaTesteLigadaPara(cfg, tel)) {
+    return await tratarComando(sb, tel, comando, profs, new Date(), ultima.messageId, false, true);
+  }
+  let novas = 0;
+  for (const m of mensagens) {
+    const { data: jaVeio } = await sb.from("ic_agt_mensagens").select("id").eq("message_id", m.messageId).limit(1);
+    if (jaVeio && (jaVeio as any[]).length) continue;
+    const citada = await textoCitado(sb, tel, m.citadaId);
+    const id = await gravarMensagem(sb, tel, "paciente", m.texto, citada ? { citou: citada.slice(0, 600) } : null, m.messageId);
+    if (id !== null) novas++;
+  }
+  // Nada novo: so responde se a ultima resposta da Jully nao saiu (ex.: sem a vez
+  // de enviar; o CRM chama de novo pela fila de pendentes). Senao e reenvio do
+  // provedor ou outra rodada ja respondeu.
+  if (!novas && !(await semRespostaEnviada(sb, tel))) return { agenda_teste: "repetida" };
+  return await responderAgora(sb, cfg, tel, profs, ultima.messageId, ultima.texto, false, null, false, ganchos);
+}
+
+async function semRespostaEnviada(sb: Supa, tel: string): Promise<boolean> {
+  const { data } = await sb.from("ic_agt_mensagens").select("de, dados").eq("telefone", tel)
+    .in("de", ["paciente", "jully"]).order("id", { ascending: false }).limit(10);
+  for (const l of (data as any[]) || []) {
+    if (l.de === "paciente") return true;
+    if (Number(l.dados?.enviados) > 0) return false;
+  }
+  return false;
+}
+
+// Mensagem que a agenda mandou fora da fila do CRM (lembrete, nova tentativa,
+// repescagem): copia para a conversa do card, como mensagem da Jully.
+async function espelharNoCrm(sb: Supa, tel: string, envio: Envio, baloes: string[], extra: Record<string, unknown> = {}): Promise<void> {
+  if (!envio.enviados) return;
+  try {
+    const { data: cards } = await sb.from("clientes_crm").select("id, vendedor_id")
+      .eq("numero_whatsapp", tel).is("deleted_at", null).order("ultima_mensagem_em", { ascending: false, nullsFirst: false }).limit(1);
+    const card = (cards as any[])?.[0];
+    if (!card) return;
+    const porTexto = new Map<string, string>();
+    for (const [wamid, t] of Object.entries(envio.ids)) porTexto.set(t, wamid);
+    const agora = Date.now();
+    const linhas = baloes.slice(0, envio.enviados).map((b, i) => ({
+      cliente_crm_id: card.id, vendedor_id: card.vendedor_id, numero_lead: tel, direcao: "enviada", autor: "ia",
+      mensagem: b, tipo: "texto", zapi_message_id: porTexto.get(b.slice(0, 600)) || null,
+      criada_em: new Date(agora + i).toISOString(), payload_raw: { ia: true, agenda_real: true, ...extra },
+    }));
+    const { error } = await sb.from("crm_conversas").insert(linhas);
+    if (error) console.error(LOG, "copia para o CRM recusada:", error.message);
+  } catch (e) {
+    console.error(LOG, "copia para o CRM falhou:", e instanceof Error ? e.message : e);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Lembretes 48 h / 24 h / 3 h (chamado pelo varredor, 1x por minuto)
 // ---------------------------------------------------------------------------
 
 export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): Promise<number> {
   const cfg = await lerConfig(sb);
   if (!cfg) return 0;
-  const lista = numerosTeste(cfg.agenda_teste_numeros);
-  if (!lista.length) return 0;
+  // null = todos (agenda real ligada para todos no CRM).
+  const lista = telefonesDaAgenda(cfg);
+  if (lista && !lista.length) return 0;
   try {
     await conveniosPendentes(sb, cfg, lista, agora);
   } catch (e) {
@@ -727,9 +866,15 @@ export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): 
   } catch (e) {
     console.error(LOG, "retomar reserva:", e instanceof Error ? e.message : e);
   }
-  const { data, error } = await sb.from("ic_agt_consultas").select(COLUNAS_CONSULTA)
-    .in("telefone", lista).in("status", [...STATUS_ATIVOS])
+  try {
+    await retomarAutomatico(sb, cfg, lista);
+  } catch (e) {
+    console.error(LOG, "nova tentativa automatica:", e instanceof Error ? e.message : e);
+  }
+  let q = sb.from("ic_agt_consultas").select(COLUNAS_CONSULTA).in("status", [...STATUS_ATIVOS])
     .gt("inicio", agora.toISOString()).lt("inicio", new Date(agora.getTime() + 49 * 3600000).toISOString());
+  if (lista) q = q.in("telefone", lista);
+  const { data, error } = await q;
   if (error) {
     console.error(LOG, "lembretes: consultas ilegiveis:", error.message);
     return 0;
@@ -759,8 +904,10 @@ export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): 
     // Junta as outras consultas ativas do mesmo dia (o texto lista todas).
     const nome = await nomeDoCard(sb, tel);
     const baloes = textoLembrete(g.chave, nome, doGrupo);
-    const env = await enviarBaloes(sb, tel, baloes, null, 0);
-    await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), { lembrete: g.chave, consultas: doGrupo.map((c) => c.id), enviados: env });
+    const envio = await enviarBaloesComIds(sb, tel, baloes, null, 0);
+    const env = envio.enviados;
+    if (agendaNoCrm(cfg, tel)) await espelharNoCrm(sb, tel, envio, baloes, { lembrete: g.chave });
+    await gravarMensagem(sb, tel, "jully", baloes.join("\n\n"), { lembrete: g.chave, consultas: doGrupo.map((c) => c.id), enviados: env, ids: envio.ids });
     if (env) enviados++;
   }
   return enviados;
@@ -773,8 +920,8 @@ export async function lembretesAgendaTeste(sb: Supa, agora: Date = new Date()): 
 // horario combinado com os dados que o paciente ja confirmou.
 // ---------------------------------------------------------------------------
 
-async function retomarReservaSc(sb: Supa, cfg: Record<string, string>, lista: string[]): Promise<number> {
-  const pedidos = numerosTeste(cfg.agenda_sc_retomar || "").filter((t) => lista.includes(t) && agendaRealPara(cfg, t));
+async function retomarReservaSc(sb: Supa, cfg: Record<string, string>, lista: string[] | null): Promise<number> {
+  const pedidos = numerosTeste(cfg.agenda_sc_retomar || "").filter((t) => (!lista || lista.includes(t)) && agendaRealPara(cfg, t));
   if (!pedidos.length) return 0;
   const { data: limpou, error } = await sb.from("crm_ia_config").update({ valor: "" })
     .eq("chave", "agenda_sc_retomar").eq("valor", cfg.agenda_sc_retomar).select("chave");
@@ -792,6 +939,103 @@ async function retomarReservaSc(sb: Supa, cfg: Record<string, string>, lista: st
 }
 
 // ---------------------------------------------------------------------------
+// Nova tentativa AUTOMATICA (Fabio, 28/12): falha tecnica ao gravar no Support
+// Clinic (robo fora, ocupado ou reiniciando) -> ate MAX_TENTATIVAS_SC em
+// JANELA_TENTATIVAS_MIN, uma a cada ESPERA_TENTATIVA_MIN, so com a maquina
+// viva. Fila em crm_ia_config.agenda_sc_retomar_auto (JSON [{tel, depois}]).
+// Chamado junto com os lembretes (1x por minuto).
+// ---------------------------------------------------------------------------
+
+const MAX_TENTATIVAS_SC = 3;
+const JANELA_TENTATIVAS_MIN = 20;
+const ESPERA_TENTATIVA_MIN = 2;
+const DESISTE_SEM_MAQUINA_MIN = 15;
+
+type Tentativa = { tel: string; depois: string };
+
+export function lerFilaTentativas(valor: string | undefined): Tentativa[] {
+  try {
+    const v = JSON.parse(valor || "[]");
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.tel === "string" && typeof x.depois === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+async function gravarFila(sb: Supa, antes: string, fila: Tentativa[]): Promise<boolean> {
+  const { data, error } = await sb.from("crm_ia_config").update({ valor: JSON.stringify(fila) })
+    .eq("chave", "agenda_sc_retomar_auto").eq("valor", antes).select("chave");
+  return !error && !!(data as any[])?.length;
+}
+
+// Devolve o numero da tentativa (1..MAX) ou 0 se nao marcou outra.
+async function agendarNovaTentativa(e: Estado, it: ItemHorario): Promise<number> {
+  try {
+    const desde = new Date(Date.now() - JANELA_TENTATIVAS_MIN * 60000).toISOString();
+    const { data: falhas } = await e.sb.from("ic_sc_pedidos").select("erro")
+      .eq("telefone", e.tel).eq("profissional_id", it.profissional_id).eq("inicio", it.inicio)
+      .in("status", ["erro", "expirado"]).gte("criado_em", desde);
+    const tecnicas = ((falhas as any[]) || []).filter((f) => !/^horario_ocupado/i.test(String(f.erro || ""))).length;
+    if (tecnicas >= MAX_TENTATIVAS_SC) return 0;
+    for (let i = 0; i < 3; i++) {
+      const { data: row } = await e.sb.from("crm_ia_config").select("valor").eq("chave", "agenda_sc_retomar_auto").maybeSingle();
+      if (!row) {
+        console.error(LOG, "nova tentativa: chave agenda_sc_retomar_auto ausente");
+        return 0;
+      }
+      const antes = String((row as any).valor ?? "");
+      const fila = lerFilaTentativas(antes).filter((x) => x.tel !== e.tel);
+      fila.push({ tel: e.tel, depois: new Date(Date.now() + ESPERA_TENTATIVA_MIN * 60000).toISOString() });
+      if (await gravarFila(e.sb, antes, fila)) return tecnicas || 1;
+    }
+  } catch (err) {
+    console.error(LOG, "nova tentativa nao marcada:", err instanceof Error ? err.message : err);
+  }
+  return 0;
+}
+
+async function maquinaScViva(sb: Supa): Promise<boolean> {
+  const { data } = await sb.from("ic_maquinas").select("sessoes").limit(20);
+  const limite = Date.now() - DESISTE_SEM_MAQUINA_MIN * 60000;
+  return ((data as any[]) || []).some((m) => {
+    const s = m?.sessoes?.support_clinic;
+    return !!s && ["logado", "relogou"].includes(String(s.estado)) && new Date(String(s.em)).getTime() >= limite;
+  });
+}
+
+async function retomarAutomatico(sb: Supa, cfg: Record<string, string>, lista: string[] | null): Promise<number> {
+  const antes = cfg.agenda_sc_retomar_auto ?? "";
+  const fila = lerFilaTentativas(antes);
+  if (!fila.length) return 0;
+  const agora = Date.now();
+  const vencidas = fila.filter((x) => new Date(x.depois).getTime() <= agora);
+  if (!vencidas.length) return 0;
+  const viva = await maquinaScViva(sb);
+  // Sem maquina: espera ate DESISTE_SEM_MAQUINA_MIN; depois desiste e avisa.
+  const fazer = vencidas.filter((x) => viva || agora - new Date(x.depois).getTime() >= DESISTE_SEM_MAQUINA_MIN * 60000);
+  if (!fazer.length) return 0;
+  const resto = fila.filter((x) => !fazer.includes(x));
+  if (!(await gravarFila(sb, antes, resto))) return 0; // outra rodada ja pegou
+  let feitas = 0;
+  for (const t of fazer) {
+    if ((lista && !lista.includes(t.tel)) || !agendaRealPara(cfg, t.tel)) continue;
+    const profs = await lerProfissionais(sb, true);
+    if (viva) {
+      await responderAgora(sb, cfg, t.tel, profs, null, "", false,
+        "Você disse à pessoa que estava finalizando a reserva. Tente reservar AGORA de novo o mesmo horário que ela confirmou, com os dados que ela já informou (use buscar_horarios e reservar), sem pedir nada de novo. " +
+        "Se reservar der ok, confirme a consulta. Se o horário tiver sido ocupado, peça desculpas e ofereça os próximos horários. " +
+        "Se ainda falhar, diga que não conseguiu concluir agora e que a equipe vai verificar, sem detalhes técnicos. Não repita cumprimento.", true);
+    } else {
+      await responderAgora(sb, cfg, t.tel, profs, null, "", false,
+        "Você disse à pessoa que estava finalizando a reserva, mas o sistema da clínica continua sem responder. Não tente reservar de novo agora. " +
+        "Diga que ainda não conseguiu concluir a reserva e que a equipe vai verificar; não diga que está marcado e não ofereça outro dia. Não repita cumprimento.");
+    }
+    feitas++;
+  }
+  return feitas;
+}
+
+// ---------------------------------------------------------------------------
 // Convenio que nao deu para conferir (portal fora): a Jully confere de novo
 // sozinha depois de MIN_REPESCAGEM e retoma a conversa com o resultado.
 // Chamado junto com os lembretes (1x por minuto).
@@ -800,12 +1044,13 @@ async function retomarReservaSc(sb: Supa, cfg: Record<string, string>, lista: st
 const MIN_REPESCAGEM = 5;
 const MAX_HORAS_REPESCAGEM = 6;
 
-async function conveniosPendentes(sb: Supa, cfg: Record<string, string>, lista: string[], agora: Date): Promise<number> {
+async function conveniosPendentes(sb: Supa, cfg: Record<string, string>, lista: string[] | null, agora: Date): Promise<number> {
   const ate = new Date(agora.getTime() - MIN_REPESCAGEM * 60000).toISOString();
   const desde = new Date(agora.getTime() - MAX_HORAS_REPESCAGEM * 3600000).toISOString();
-  const { data, error } = await sb.from("ic_agt_mensagens").select("id, telefone, dados, criado_em")
-    .in("telefone", lista).eq("de", "ferramenta").eq("dados->>ferramenta", "conferir_convenio")
-    .gte("criado_em", desde).order("id");
+  let q = sb.from("ic_agt_mensagens").select("id, telefone, dados, criado_em")
+    .eq("de", "ferramenta").eq("dados->>ferramenta", "conferir_convenio").gte("criado_em", desde).order("id");
+  if (lista) q = q.in("telefone", lista);
+  const { data, error } = await q;
   if (error) {
     console.error(LOG, "repescagem: leitura falhou:", error.message);
     return 0;

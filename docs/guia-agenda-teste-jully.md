@@ -79,3 +79,17 @@ Na API oficial, mensagem enviada fora da janela de 24 h só sai como modelo apro
 - **Agenda real**: o Support Clinic não tem API. Os horários livres e a gravação vêm pelo robô (decisão de 14/12: um por um, na hora).
 - **Convênio real**: robô na máquina dedicada, logada nos portais da Porto e da Amil.
 - **Nota ao médico no prontuário**: o robô escreve na descrição do agendamento no Support Clinic.
+
+## Agenda real dentro do atendimento normal (SQL 84, 29/12/2026)
+
+Decisão do Fabio: antes de ligar a agenda real para todos, ela entra no fluxo normal do CRM.
+
+- Liga: `crm_ia_config.agenda_real_no_crm = 'true'`. Vale para os números de `agenda_sc_real_numeros` (`'*'` = todos, só com a chave acima ligada).
+- Com a chave ligada, a mensagem do paciente cria/atualiza o card e aparece na conversa do CRM. A `ic-ia-pre-atendimento` roda as regras de sempre: equipe respondeu nas últimas 24 h (Jully calada), urgência (texto fixo), reclamação (alerta no grupo e ao time), limites e paciente já com o time de agendamento. Depois disso quem responde é a Jully da agenda (`atenderAgendaNoCrm`), pela fila de um paciente por vez.
+- Reservou no Support Clinic: o card vai para "confirmado" e o time recebe o aviso com dia, médico e código SC.
+- Desmarcou ou remarcou: o time recebe o aviso para **desmarcar no Support Clinic** (o robô só grava; não desmarca), e fica uma pendência no CRM.
+- Passou para a equipe: pendência no CRM (`ia_handoffs`) + aviso ao time.
+- Avisos vão para `aviso_agendamento_whatsapp` e para o call center (`callcenter_whatsapp`).
+- Lembretes, nova tentativa automática e repescagem do convênio saem direto e são copiados para a conversa do card.
+- Desligar: `agenda_real_no_crm = 'false'` volta o fluxo separado de antes (só números de teste).
+- Antes de ligar para todos: trocar `agenda_sc_nota` (hoje "TESTE CRM - NÃO ATENDER") pela descrição definitiva.

@@ -343,8 +343,11 @@ def tarefas(pagina, rpc, cfg, estado, log):
         if not r.get("ok") or not r.get("ligado"):
             estado["livres_em"] = time.time()
             return
-        atualizar_livres(pagina, rpc, cfg, r.get("profissionais") or [], log,
-                         entre=lambda: pedidos_no_meio(pagina, rpc, cfg, estado, log))
+        def entre():
+            if estado.get("pulso"):
+                estado["pulso"]()  # sinal de vida durante a leitura longa
+            pedidos_no_meio(pagina, rpc, cfg, estado, log)
+        atualizar_livres(pagina, rpc, cfg, r.get("profissionais") or [], log, entre=entre)
         estado["livres_em"] = time.time()
     except SessaoCaiu:
         estado["falha_em"] = time.time()
